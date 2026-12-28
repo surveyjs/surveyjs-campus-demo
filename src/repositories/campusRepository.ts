@@ -2,6 +2,7 @@ import {
   AdvisingMeeting,
   CampusEvent,
   Course,
+  CourseDetail,
   Residence,
   Department,
   Programme,
@@ -72,7 +73,7 @@ export const campusRepository = {
   programmes: () => api<Programme[]>('/programmes'),
   departments: () => api<Department[]>('/departments'),
   courses: () => api<Course[]>('/courses'),
-  course: (id: string) => api<Course>(`/courses/${id}`),
+  course: (id: string) => api<CourseDetail>(`/courses/${id}`),
   events: () => api<CampusEvent[]>('/events'),
   event: (id: string) => api<CampusEvent>(`/events/${id}`),
   staff: () => api<StaffMember[]>('/staff'),
@@ -91,6 +92,12 @@ export const campusRepository = {
       'POST',
       envelope('course-registration', data, courseRegistrationFromSurvey(data)),
     ),
+  cancelCourseRegistration: (courseId: string, registrationId: string) =>
+    submit<CourseDetail>(`/courses/${courseId}/registrations/${registrationId}`, 'DELETE', undefined),
+  cancelEventRegistration: (eventId: string, registrationId: string) =>
+    submit<CampusEvent>(`/events/${eventId}/registrations/${registrationId}`, 'DELETE', undefined),
+  cancelHallPlace: (residenceId: string, allocationId: string) =>
+    submit<Residence>(`/residences/${residenceId}/allocations/${allocationId}`, 'DELETE', undefined),
 
   saveEvent: (data: Record<string, unknown>, eventId?: string) =>
     submit<CampusEvent>(eventId ? `/events/${eventId}` : '/events', eventId ? 'PUT' : 'POST', envelope('event-admin', data, eventFromSurvey(data))),

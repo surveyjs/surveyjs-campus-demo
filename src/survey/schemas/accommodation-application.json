@@ -7,7 +7,7 @@
         {
           "type": "dropdown",
           "name": "student_number",
-          "title": "Student ID",
+          "title": "Student",
           "isRequired": true,
           "placeholder": "Select a student",
           "choicesByUrl": { "url": "/api/students", "valueName": "studentNumber", "titleName": "displayName" }

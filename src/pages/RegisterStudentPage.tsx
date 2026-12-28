@@ -1,11 +1,11 @@
 import React, { useRef } from 'react';
-import { Model, SurveyError } from 'survey-core';
 import { useNavigate } from 'react-router-dom';
 import { campusRepository } from '../repositories/campusRepository';
 import { demoPrefill } from '../survey/demoPrefill';
 import { SurveyRenderer } from '../survey/SurveyRenderer';
 import { FormId } from '../types/forms';
 import { editFormAction, PageHeading, panelClass, useDocumentTitle, useFormSchema } from '../ui/components';
+import { showFormError } from '../components/forms/SurveyDialog';
 
 interface RegisterStudentPageProps {
   onOpenFormBuilder: (formId: FormId) => void;
@@ -41,10 +41,7 @@ export const RegisterStudentPage: React.FC<RegisterStudentPageProps> = ({ onOpen
                 showToast('Student registered.');
                 navigate(`/students/${student.id}`);
               })
-              .catch((error: Error) => {
-                const question = model.getQuestionByName('student_number') ?? model.getAllQuestions()[0];
-                question?.addError(new SurveyError(error.message));
-              })
+              .catch((error: Error) => showFormError(model, error.message))
               .finally(() => {
                 pending.current = false;
               });
@@ -54,8 +51,3 @@ export const RegisterStudentPage: React.FC<RegisterStudentPageProps> = ({ onOpen
     </>
   );
 };
-
-export function showSurveyError(model: Model, message: string) {
-  const question = model.getAllQuestions()[0];
-  question?.addError(new SurveyError(message));
-}

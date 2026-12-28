@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef } from 'react';
-import { IAction, Model, PanelModel, Question, QuestionFilterModel } from 'survey-core';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { IAction, Model, PanelModel, Question, QuestionFilterModel, QuestionMatrixDropdownModel } from 'survey-core';
 import { Survey } from 'survey-react-ui';
 // Loads the shadcn adapter, the Lucide icons, and the checkbox icon fix.
 import '../survey/SurveyRenderer';
@@ -59,6 +59,8 @@ interface RecordBrowserProps {
   filterFields?: FilterFieldConfig[];
   searchPlaceholder?: string;
   pageSize?: number;
+  /** Defaults to true. Short lists turn sorting off. */
+  allowSort?: boolean;
   /** DOM id. Also prefixes SurveyJS element ids. */
   hostId: string;
   className?: string;
@@ -99,11 +101,12 @@ function buildSchema(props: Omit<RecordBrowserProps, 'records' | 'hostId'>): obj
           titleLocation: 'hidden',
           allowAddPanel: false,
           allowRemovePanel: false,
-          allowSort: true,
+          allowSort: props.allowSort ?? true,
           panelsState: 'collapsed',
           pageSize: props.pageSize,
           templateTitle: props.templateTitle,
-          noEntriesText: props.noEntriesText,
+          noEntriesText: props.noEntriesText ?? 'No records match these filters.',
+          noEntriesReadonlyText: props.noEntriesText ?? 'No records match these filters.',
           templateElements: [{ type: 'text', name: 'id', title: 'Id', visible: false }, ...(props.panelElements ?? [])],
         }
       : {
@@ -113,8 +116,9 @@ function buildSchema(props: Omit<RecordBrowserProps, 'records' | 'hostId'>): obj
           cellType: 'text',
           readOnly: true,
           readOnlyMode: 'view',
-          allowSort: true,
+          allowSort: props.allowSort ?? true,
           pageSize: props.pageSize,
+          noRowsText: props.noEntriesText ?? 'No records match these filters.',
           columns: props.columns,
         };
   const filter = props.searchFields?.length
@@ -152,6 +156,7 @@ export function RecordBrowser({
   filterFields,
   searchPlaceholder,
   pageSize = 5,
+  allowSort,
   hostId,
   className,
   noEntriesText,
@@ -161,11 +166,12 @@ export function RecordBrowser({
   const hostRef = useRef<HTMLDivElement>(null);
   const rowActionsRef = useRef(getRowActions);
   const panelActionsRef = useRef(getPanelActions);
+  const [matrixEmpty, setMatrixEmpty] = useState(kind === 'matrix' && records.length === 0);
   rowActionsRef.current = getRowActions;
   panelActionsRef.current = getPanelActions;
 
   const schemaKey = JSON.stringify(
-    buildSchema({ kind, columns, panelElements, templateTitle, searchFields, filterFields, searchPlaceholder, pageSize, noEntriesText }),
+    buildSchema({ kind, columns, panelElements, templateTitle, searchFields, filterFields, searchPlaceholder, pageSize, allowSort, noEntriesText }),
   );
 
   const survey = useMemo(() => {
@@ -198,15 +204,13 @@ export function RecordBrowser({
         });
       });
     };
-    if (kind === 'matrix') {
-      // Cells keep ISO dates for sorting and filtering, and show the campus date format.
-      model.onGetQuestionDisplayValue.add((_, options) => {
-        const question = options.question as Question & { inputType?: string };
-        if ((question.inputType === 'date' || question.inputType === 'datetime-local') && question.value) {
-          options.displayValue = formatDate(String(question.value));
-        }
-      });
-    }
+    // Cells keep ISO dates for sorting and filtering, and show the campus date format.
+    model.onGetQuestionDisplayValue.add((_, options) => {
+      const question = options.question as Question & { inputType?: string };
+      if ((question.inputType === 'date' || question.inputType === 'datetime-local') && question.value) {
+        options.displayValue = formatDate(String(question.value));
+      }
+    });
     model.onGetMatrixRowActions.add((_, options) => {
       if (options.question.name !== 'records') return;
       const rowName = options.row.rowName;
@@ -255,12 +259,31 @@ export function RecordBrowser({
   }, [survey, kind, records]);
 
   useEffect(() => {
+    if (kind !== 'matrix') return;
+    const question = survey.getQuestionByName('records') as QuestionMatrixDropdownModel | null;
+    if (!question) return;
+    const update = () => setMatrixEmpty(question.visibleRows.length === 0);
+    question.visibleRowsChangedCallback = update;
+    update();
+    return () => {
+      question.visibleRowsChangedCallback = () => undefined;
+    };
+  }, [survey, kind, records]);
+
+  useEffect(() => {
     if (hostRef.current) demoTools.mark(hostRef.current);
   }, []);
 
   return (
-    <div id={hostId} ref={hostRef} className={cx('native-survey', kind === 'matrix' ? 'record-matrix' : 'record-panels', className)}>
+    <div
+      id={hostId}
+      ref={hostRef}
+      className={cx('native-survey', kind === 'matrix' ? 'record-matrix' : 'record-panels', matrixEmpty && 'record-matrix--empty', className)}
+    >
       <Survey model={survey} />
+      {kind === 'matrix' && matrixEmpty && (
+        <p className="px-4 py-4 text-sm text-muted-foreground">{noEntriesText ?? 'No records match these filters.'}</p>
+      )}
     </div>
   );
 }

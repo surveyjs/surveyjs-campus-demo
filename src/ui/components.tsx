@@ -35,7 +35,7 @@ export const PageHeading: React.FC<{
   );
   if (!action) return heading;
   return (
-    <div className="mb-7 flex flex-col xl:mb-6 xl:flex-row xl:items-start xl:justify-between xl:gap-6">
+    <div className="mb-7 flex flex-col items-start xl:mb-6 xl:flex-row xl:items-start xl:justify-between xl:gap-6">
       {heading}
       {action}
     </div>

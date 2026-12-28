@@ -28,10 +28,13 @@ import {
   AllocationInput,
   CampusEvent,
   Course,
+  CourseDetail,
   CourseInput,
   CourseRegistrationInput,
+  CourseRegistrationRecord,
   Department,
   EventInput,
+  EventRegistration,
   EventRegistrationInput,
   Programme,
   Residence,
@@ -423,7 +426,12 @@ export function createDb(dbPath: string) {
     return baseline + row.count;
   }
 
-  function eventParticipants(eventId: string) {
+  // A student sees only their own row in a list of other students.
+  function visibleTo(viewer: AuthUser | undefined, studentId: string): boolean {
+    return viewer?.role !== 'student' || viewer.studentId === studentId;
+  }
+
+  function eventParticipants(eventId: string, viewer?: AuthUser) {
     return (
       db
         .prepare(
@@ -435,19 +443,21 @@ export function createDb(dbPath: string) {
            ORDER BY r.registration_date, s.last_name`,
         )
         .all(eventId) as any[]
-    ).map((row) => ({
-      id: row.id,
-      studentId: row.student_id,
-      studentNumber: row.student_number,
-      studentName: `${row.first_name} ${row.last_name}`,
-      areaOfInterest: row.area_of_interest,
-      notes: row.notes,
-      registrationDate: row.registration_date,
-      status: row.status,
-    }));
+    )
+      .filter((row) => visibleTo(viewer, row.student_id))
+      .map((row) => ({
+        id: row.id,
+        studentId: row.student_id,
+        studentNumber: row.student_number,
+        studentName: `${row.first_name} ${row.last_name}`,
+        areaOfInterest: row.area_of_interest,
+        notes: row.notes,
+        registrationDate: row.registration_date,
+        status: row.status,
+      }));
   }
 
-  function rowToEvent(row: any, withParticipants: boolean): CampusEvent {
+  function rowToEvent(row: any, withParticipants: boolean, viewer?: AuthUser): CampusEvent {
     const registeredCount = eventRegistrationCount(row.id, row.baseline_registrations);
     const registrationStatus = row.status === 'cancelled' ? 'Cancelled' : registeredCount >= row.capacity ? 'Full' : 'Open';
     return {
@@ -463,7 +473,7 @@ export function createDb(dbPath: string) {
       status: row.status,
       registrationStatus,
       baselineRegistrations: row.baseline_registrations,
-      participants: withParticipants ? eventParticipants(row.id) : [],
+      participants: withParticipants ? eventParticipants(row.id, viewer) : [],
     };
   }
 
@@ -474,7 +484,7 @@ export function createDb(dbPath: string) {
     return baseline + row.count;
   }
 
-  function hallResidents(residenceId: string) {
+  function hallResidents(residenceId: string, viewer?: AuthUser) {
     return (
       db
         .prepare(
@@ -486,17 +496,19 @@ export function createDb(dbPath: string) {
            ORDER BY s.last_name, s.first_name`,
         )
         .all(residenceId) as any[]
-    ).map((row) => ({
-      id: row.id,
-      studentId: row.student_id,
-      studentNumber: row.student_number,
-      studentName: `${row.first_name} ${row.last_name}`,
-      roomType: row.room_type,
-      contract: row.contract,
-      notes: row.notes,
-      startDate: row.start_date,
-      status: row.status,
-    }));
+    )
+      .filter((row) => visibleTo(viewer, row.student_id))
+      .map((row) => ({
+        id: row.id,
+        studentId: row.student_id,
+        studentNumber: row.student_number,
+        studentName: `${row.first_name} ${row.last_name}`,
+        roomType: row.room_type,
+        contract: row.contract,
+        notes: row.notes,
+        startDate: row.start_date,
+        status: row.status,
+      }));
   }
 
   function placesFor(studentId: string) {
@@ -523,7 +535,7 @@ export function createDb(dbPath: string) {
     }));
   }
 
-  function rowToResidence(row: any, withResidents: boolean): Residence {
+  function rowToResidence(row: any, withResidents: boolean, viewer?: AuthUser): Residence {
     const occupied = occupiedCount(row.id, row.baseline_occupancy);
     const occupancyStatus = row.status === 'closed' ? 'Closed' : occupied >= row.capacity ? 'Full' : 'Open';
     return {
@@ -540,8 +552,55 @@ export function createDb(dbPath: string) {
       status: row.status,
       occupancyStatus,
       baselineOccupancy: row.baseline_occupancy,
-      residents: withResidents ? hallResidents(row.id) : [],
+      residents: withResidents ? hallResidents(row.id, viewer) : [],
     };
+  }
+
+  function courseRegistrations(courseId: string, viewer?: AuthUser): CourseRegistrationRecord[] {
+    return (
+      db
+        .prepare(
+          `SELECT r.id, r.student_id, s.student_number, s.first_name, s.last_name,
+                  r.enrollment_type, r.registration_date, r.status
+           FROM course_registrations r
+           JOIN students s ON s.id = r.student_id
+           WHERE r.course_id = ?
+           ORDER BY s.last_name, s.first_name`,
+        )
+        .all(courseId) as any[]
+    )
+      .filter((row) => visibleTo(viewer, row.student_id))
+      .map((row) => ({
+        id: row.id,
+        studentId: row.student_id,
+        studentNumber: row.student_number,
+        studentName: `${row.first_name} ${row.last_name}`,
+        enrollmentType: row.enrollment_type,
+        registrationDate: row.registration_date,
+        status: row.status,
+      }));
+  }
+
+  function eventsFor(studentId: string): EventRegistration[] {
+    return (
+      db
+        .prepare(
+          `SELECT r.id, r.event_id, e.name, e.event_date, e.location, r.area_of_interest, r.status
+           FROM event_registrations r
+           JOIN events e ON e.id = r.event_id
+           WHERE r.student_id = ?
+           ORDER BY e.event_date`,
+        )
+        .all(studentId) as any[]
+    ).map((row) => ({
+      id: row.id,
+      eventId: row.event_id,
+      eventName: row.name,
+      eventDate: row.event_date,
+      location: row.location,
+      areaOfInterest: row.area_of_interest,
+      status: row.status,
+    }));
   }
 
   function supportHistory(requestId: string) {
@@ -645,6 +704,7 @@ export function createDb(dbPath: string) {
     return {
       ...student,
       courses: coursesFor(student.id),
+      events: eventsFor(student.id),
       advising: advisingFor(student.id),
       supportRequests: supportFor(student.id, filter),
       accommodation: placesFor(student.id),
@@ -1278,10 +1338,10 @@ export function createDb(dbPath: string) {
   });
 
   const registerForCourse = db.transaction((input: CourseRegistrationInput, actor: AuthUser, formVersionId: string | undefined, response: unknown) => {
-    if (!input.prerequisiteConfirmation) fail('Confirm that the student meets the prerequisites.');
     if (!ENROLLMENT_TYPES.includes(input.enrollmentType)) fail('Enrollment type is not valid.');
     const student = requireStudentByNumber(required(input.studentNumber, 'Student ID'));
     const course = requireCourseByCode(required(input.courseCode, 'Course'));
+    if (coursePrerequisites(course.id).length && !input.prerequisiteConfirmation) fail('Confirm that the student meets the prerequisites.');
     if (course.status !== 'active') fail('This course is not open for registration.', 409);
     if (course.enrolled >= course.capacity) fail('This course has no available places.', 409);
     const existing = db
@@ -1340,7 +1400,7 @@ export function createDb(dbPath: string) {
       ).run(id, name, category, input.description?.trim() ?? '', eventDate, location, input.capacity, status);
     }
     storeResponse('event-admin', versionFor('event-admin', formVersionId), actor.id, response);
-    return rowToEvent(db.prepare('SELECT * FROM events WHERE id = ?').get(id), true);
+    return rowToEvent(db.prepare('SELECT * FROM events WHERE id = ?').get(id), true, actor);
   });
 
   const registerForEvent = db.transaction((eventId: string, input: EventRegistrationInput, actor: AuthUser, formVersionId: string | undefined, response: unknown) => {
@@ -1360,7 +1420,17 @@ export function createDb(dbPath: string) {
       ) VALUES (?, ?, ?, ?, ?, ?, 'Registered', ?)`,
     ).run(randomUUID(), student.id, event.id, required(input.areaOfInterest, 'Area of interest'), input.notes?.trim() ?? '', nowIso(), versionId);
     storeResponse('event-registration', versionId, actor.id, response);
-    return rowToEvent(db.prepare('SELECT * FROM events WHERE id = ?').get(event.id), true);
+    return rowToEvent(db.prepare('SELECT * FROM events WHERE id = ?').get(event.id), true, actor);
+  });
+
+  const cancelEventRegistration = db.transaction((eventId: string, registrationId: string, actor: AuthUser) => {
+    const row = db.prepare('SELECT student_id FROM event_registrations WHERE id = ? AND event_id = ?').get(registrationId, eventId) as
+      | { student_id: string }
+      | undefined;
+    if (!row) fail('Event registration not found.', 404);
+    if (actor.role === 'student' && actor.studentId !== row.student_id) fail('You can only cancel your own event registration.', 403);
+    db.prepare('DELETE FROM event_registrations WHERE id = ?').run(registrationId);
+    return rowToEvent(db.prepare('SELECT * FROM events WHERE id = ?').get(eventId), true, actor);
   });
 
   const saveResidence = db.transaction((input: ResidenceInput, actor: AuthUser, formVersionId: string | undefined, response: unknown, existingId?: string) => {
@@ -1390,7 +1460,7 @@ export function createDb(dbPath: string) {
       ).run(id, name, category, input.description?.trim() ?? '', location, input.weeklyRate, input.capacity, status);
     }
     storeResponse('accommodation-admin', versionFor('accommodation-admin', formVersionId), actor.id, response);
-    return rowToResidence(db.prepare('SELECT * FROM residences WHERE id = ?').get(id), true);
+    return rowToResidence(db.prepare('SELECT * FROM residences WHERE id = ?').get(id), true, actor);
   });
 
   const allocateResidence = db.transaction((residenceId: string, input: AllocationInput, actor: AuthUser, formVersionId: string | undefined, response: unknown) => {
@@ -1416,8 +1486,34 @@ export function createDb(dbPath: string) {
       ) VALUES (?, ?, ?, ?, ?, ?, ?, 'Allocated', ?)`,
     ).run(randomUUID(), student.id, hall.id, roomType, contract, input.notes?.trim() ?? '', today(), versionId);
     storeResponse('accommodation-application', versionId, actor.id, response);
-    return rowToResidence(db.prepare('SELECT * FROM residences WHERE id = ?').get(hall.id), true);
+    return rowToResidence(db.prepare('SELECT * FROM residences WHERE id = ?').get(hall.id), true, actor);
   });
+
+  const cancelCourseRegistration = db.transaction((courseId: string, registrationId: string, actor: AuthUser) => {
+    const row = db.prepare('SELECT student_id FROM course_registrations WHERE id = ? AND course_id = ?').get(registrationId, courseId) as
+      | { student_id: string }
+      | undefined;
+    if (!row) fail('Course registration not found.', 404);
+    if (actor.role === 'student' && actor.studentId !== row.student_id) fail('You can only cancel your own course registration.', 403);
+    db.prepare('DELETE FROM course_registrations WHERE id = ?').run(registrationId);
+    return courseDetail(courseId, actor);
+  });
+
+  const cancelHallPlace = db.transaction((residenceId: string, allocationId: string, actor: AuthUser) => {
+    const row = db.prepare('SELECT student_id FROM accommodation_allocations WHERE id = ? AND residence_id = ?').get(allocationId, residenceId) as
+      | { student_id: string }
+      | undefined;
+    if (!row) fail('Hall place not found.', 404);
+    if (actor.role === 'student' && actor.studentId !== row.student_id) fail('You can only cancel your own hall place.', 403);
+    db.prepare('DELETE FROM accommodation_allocations WHERE id = ?').run(allocationId);
+    return rowToResidence(db.prepare('SELECT * FROM residences WHERE id = ?').get(residenceId), true, actor);
+  });
+
+  function courseDetail(id: string, viewer: AuthUser): CourseDetail {
+    const row = db.prepare(`${courseSelect} WHERE c.id = ?`).get(id);
+    if (!row) fail('Course not found.', 404);
+    return { ...rowToCourse(row), registrations: courseRegistrations(id, viewer) };
+  }
 
   const saveAdvising = db.transaction(
     (studentId: string, input: AdvisingInput, actor: AuthUser, formVersionId: string | undefined, response: unknown, meetingId?: string) => {
@@ -1618,38 +1714,37 @@ export function createDb(dbPath: string) {
       if (result.changes === 0) fail('Student not found.', 404);
     },
     courses: () => (db.prepare(`${courseSelect} ORDER BY c.course_code`).all() as any[]).map(rowToCourse),
-    course: (id: string) => {
-      const row = db.prepare(`${courseSelect} WHERE c.id = ?`).get(id);
-      if (!row) fail('Course not found.', 404);
-      return rowToCourse(row);
-    },
+    course: courseDetail,
     createCourse: (input: CourseInput, actor: AuthUser, formVersionId: string | undefined, response: unknown) =>
       saveCourse(input, actor, formVersionId, response),
     updateCourse: (id: string, input: CourseInput, actor: AuthUser, formVersionId: string | undefined, response: unknown) =>
       saveCourse(input, actor, formVersionId, response, id),
     registerForCourse,
+    cancelCourseRegistration,
     events: () => (db.prepare('SELECT * FROM events ORDER BY event_date, name').all() as any[]).map((row) => rowToEvent(row, false)),
-    event: (id: string) => {
+    event: (id: string, viewer: AuthUser) => {
       const row = db.prepare('SELECT * FROM events WHERE id = ?').get(id);
       if (!row) fail('Event not found.', 404);
-      return rowToEvent(row, true);
+      return rowToEvent(row, true, viewer);
     },
     createEvent: (input: EventInput, actor: AuthUser, formVersionId: string | undefined, response: unknown) =>
       saveEvent(input, actor, formVersionId, response),
     updateEvent: (id: string, input: EventInput, actor: AuthUser, formVersionId: string | undefined, response: unknown) =>
       saveEvent(input, actor, formVersionId, response, id),
     registerForEvent,
+    cancelEventRegistration,
     residences: () => (db.prepare('SELECT * FROM residences ORDER BY name').all() as any[]).map((row) => rowToResidence(row, false)),
-    residence: (id: string) => {
+    residence: (id: string, viewer: AuthUser) => {
       const row = db.prepare('SELECT * FROM residences WHERE id = ?').get(id);
       if (!row) fail('Hall not found.', 404);
-      return rowToResidence(row, true);
+      return rowToResidence(row, true, viewer);
     },
     createResidence: (input: ResidenceInput, actor: AuthUser, formVersionId: string | undefined, response: unknown) =>
       saveResidence(input, actor, formVersionId, response),
     updateResidence: (id: string, input: ResidenceInput, actor: AuthUser, formVersionId: string | undefined, response: unknown) =>
       saveResidence(input, actor, formVersionId, response, id),
     allocateResidence,
+    cancelHallPlace,
     advising: advisingFor,
     saveAdvising,
     supportRequests: supportFor,

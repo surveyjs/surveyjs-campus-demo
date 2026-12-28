@@ -7,6 +7,7 @@ import { CampusEvent } from '../types/campus';
 import { AuthUser } from '../types/auth';
 import { FormId } from '../types/forms';
 import { canManageCatalog, canRegisterEvents } from '../ui/access';
+import { Modal } from '../components/common/Dialog';
 import { Breadcrumbs, Button, emptyPanelClass, PageHeading, panelClass, PanelHeading, Pill, useDocumentTitle } from '../ui/components';
 import { formatDate } from '../ui/format';
 import { demoPrefill } from '../survey/demoPrefill';
@@ -53,6 +54,8 @@ export const EventsPage: React.FC<EventsPageProps> = ({ user, onOpenFormBuilder,
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [dialog, setDialog] = useState<DialogState | null>(null);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [pendingCancel, setPendingCancel] = useState<CampusEvent['participants'][number] | null>(null);
   const openBuilder = (formId: FormId, next: DialogState) => {
     setDialog(null);
     onOpenFormBuilder(formId, () => setDialog(next));
@@ -135,9 +138,16 @@ export const EventsPage: React.FC<EventsPageProps> = ({ user, onOpenFormBuilder,
         },
         current.id,
       )
-      .then(() => showToast('Event cancelled.'))
-      .catch((cancelError: Error) => setError(cancelError.message));
+      .then(() => {
+        setConfirmCancel(false);
+        showToast('Event cancelled.');
+      })
+      .catch((cancelError: Error) => {
+        setConfirmCancel(false);
+        setError(cancelError.message);
+      });
   };
+  const ownRegistration = user.role === 'student' ? event?.participants.find((person) => person.studentId === user.studentId) : undefined;
 
   if (eventId && !loading && error && !event) {
     return (
@@ -157,10 +167,18 @@ export const EventsPage: React.FC<EventsPageProps> = ({ user, onOpenFormBuilder,
           <Breadcrumbs items={[{ label: 'Events', path: '/events' }, { label: event.name }]} />
           <PageHeading title={event.name} description={event.category} icon="calendar" />
           <div className="mb-5 flex flex-wrap gap-2">
-            {canRegisterEvents(user.role) && event.registrationStatus === 'Open' && (
+            {canRegisterEvents(user.role) && event.registrationStatus === 'Open' && !ownRegistration && (
               <Button variant="primary" onClick={() => setDialog({ kind: 'register', event })}>
                 {user.role === 'student' ? 'Register' : 'Register Student'}
               </Button>
+            )}
+            {ownRegistration && (
+              <Button variant="danger" onClick={() => setPendingCancel(ownRegistration)}>
+                Cancel Registration
+              </Button>
+            )}
+            {user.role === 'student' && event.registrationStatus === 'Full' && !ownRegistration && (
+              <p className="self-center text-sm text-muted-foreground">This event is full.</p>
             )}
             {canManageCatalog(user.role) && (
               <Button icon="edit-2" onClick={() => setDialog({ kind: 'edit', event })}>
@@ -168,7 +186,7 @@ export const EventsPage: React.FC<EventsPageProps> = ({ user, onOpenFormBuilder,
               </Button>
             )}
             {canManageCatalog(user.role) && event.status === 'open' && (
-              <Button variant="danger" onClick={() => cancelEvent(event)}>
+              <Button variant="danger" onClick={() => setConfirmCancel(true)}>
                 Cancel Event
               </Button>
             )}
@@ -193,9 +211,38 @@ export const EventsPage: React.FC<EventsPageProps> = ({ user, onOpenFormBuilder,
           <section className={panelClass}>
             <PanelHeading title="Registered Participants" icon="users" />
             {event.participants.length ? (
-              <RecordBrowser kind="matrix" hostId="records-participants" records={participantRecords} columns={PARTICIPANT_COLUMNS} />
+              <RecordBrowser
+                kind="matrix"
+                hostId="records-participants"
+                records={participantRecords}
+                columns={PARTICIPANT_COLUMNS}
+                getRowActions={(id) => {
+                  const person = event.participants.find((item) => item.id === id);
+                  if (!person) return [];
+                  const actions = [];
+                  if (user.role !== 'student' || user.studentId === person.studentId) {
+                    actions.push({
+                      id: 'open-profile',
+                      title: 'Open Profile',
+                      ariaLabel: `Open Profile: ${person.studentName}`,
+                      run: () => navigate(`/students/${person.studentId}`),
+                    });
+                  }
+                  if (canRegisterEvents(user.role) && user.role !== 'student') {
+                    actions.push({
+                      id: 'cancel-registration',
+                      title: 'Cancel',
+                      ariaLabel: `Cancel registration: ${person.studentName}`,
+                      run: () => setPendingCancel(person),
+                    });
+                  }
+                  return actions;
+                }}
+              />
             ) : (
-              <p className="px-4 py-4 text-sm text-muted-foreground">No named participants yet.</p>
+              <p className="px-4 py-4 text-sm text-muted-foreground">
+                {user.role === 'student' ? 'You are not registered for this event.' : 'No named participants yet.'}
+              </p>
             )}
           </section>
         </>
@@ -227,13 +274,14 @@ export const EventsPage: React.FC<EventsPageProps> = ({ user, onOpenFormBuilder,
                 searchFields={SEARCH_FIELDS}
                 searchPlaceholder="Event or location"
                 pageSize={PAGE_SIZE}
+                noEntriesText="No events match these filters."
                 getRowActions={(id) => {
                   const item = events.find((row) => row.id === id);
                   if (!item) return [];
                   return [
                     {
                       id: 'open-event',
-                      title: 'Open',
+                      title: 'Details',
                       ariaLabel: `Open Event: ${item.name}`,
                       run: () => navigate(`/events/${item.id}`),
                     },
@@ -276,7 +324,16 @@ export const EventsPage: React.FC<EventsPageProps> = ({ user, onOpenFormBuilder,
           formId="event-registration"
           heading={`Register for ${dialog.event.name}`}
           data={{ student_number: ownStudentNumber ?? '' }}
-          prefill={demoPrefill.eventRegistration}
+          prefill={{
+            ...demoPrefill.eventRegistration,
+            student_number:
+              user.role === 'student'
+                ? ownStudentNumber ?? ''
+                : dialog.event.participants.some((person) => person.studentNumber === demoPrefill.eventRegistration.student_number)
+                  ? ''
+                  : demoPrefill.eventRegistration.student_number,
+            notes: `Registering for ${dialog.event.name}.`,
+          }}
           onClose={() => setDialog(null)}
           onCustomize={customize && (() => customize('event-registration', dialog))}
           configure={(model) => {
@@ -290,6 +347,56 @@ export const EventsPage: React.FC<EventsPageProps> = ({ user, onOpenFormBuilder,
             showToast('Event registration saved.');
           }}
         />
+      )}
+      {confirmCancel && event && (
+        <Modal
+          heading="Cancel event"
+          description="Students will no longer be able to register."
+          onClose={() => setConfirmCancel(false)}
+          footer={
+            <>
+              <Button onClick={() => setConfirmCancel(false)}>Keep Event</Button>
+              <Button variant="danger" onClick={() => cancelEvent(event)}>
+                Cancel Event
+              </Button>
+            </>
+          }
+        >
+          <p>Cancel {event.name}?</p>
+        </Modal>
+      )}
+      {pendingCancel && event && (
+        <Modal
+          heading="Cancel registration"
+          description="The place opens again for another student."
+          onClose={() => setPendingCancel(null)}
+          footer={
+            <>
+              <Button onClick={() => setPendingCancel(null)}>Keep Registration</Button>
+              <Button
+                variant="danger"
+                onClick={() => {
+                  campusRepository
+                    .cancelEventRegistration(event.id, pendingCancel.id)
+                    .then(() => {
+                      setPendingCancel(null);
+                      showToast('Event registration cancelled.');
+                    })
+                    .catch((cancelError: Error) => {
+                      setPendingCancel(null);
+                      setError(cancelError.message);
+                    });
+                }}
+              >
+                Cancel Registration
+              </Button>
+            </>
+          }
+        >
+          <p>
+            Cancel the registration of {pendingCancel.studentName} for {event.name}?
+          </p>
+        </Modal>
       )}
     </>
   );

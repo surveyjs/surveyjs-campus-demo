@@ -10,6 +10,7 @@ import 'survey-core/themes/adapters/icons/lucide';
 const filledCheck16 =
   '<svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><path d="M14.0275 5.0275L6.5275 12.5275C6.3775 12.6775 6.1875 12.7475 5.9975 12.7475C5.8075 12.7475 5.6175 12.6775 5.4675 12.5275L2.4675 9.5275C2.1775 9.2375 2.1775 8.7575 2.4675 8.4675C2.7575 8.1775 3.2375 8.1775 3.5275 8.4675L5.9975 10.9375L12.9675 3.9675C13.2575 3.6775 13.7375 3.6775 14.0275 3.9675C14.3175 4.2575 14.3175 4.7375 14.0275 5.0275Z"/></svg>';
 SvgRegistry.registerIcon('icon-check-16x16', filledCheck16);
+import { campusRepository } from '../repositories/campusRepository';
 import { demoTools } from '../theme/demoTools';
 
 export type SurveyNavigationAction = Partial<IAction> & { id: string };
@@ -88,7 +89,11 @@ export const SurveyRenderer: React.FC<SurveyRendererProps> = ({
           m.getAllQuestions().forEach((question) => {
             if (question.readOnly) delete next[question.name];
           });
-          Object.entries(next).forEach(([name, value]) => m.setValue(name, value));
+          Object.entries(next).forEach(([name, value]) => {
+            if (!m.getQuestionByName(name)?.readOnly) m.setValue(name, value);
+          });
+          const department = m.getQuestionByName('department_id');
+          if (department?.readOnly && sample.department_id) m.setValue('department_id', sample.department_id);
           m.pages.forEach((page) => page.clearErrors());
         },
       });
@@ -104,6 +109,28 @@ export const SurveyRenderer: React.FC<SurveyRendererProps> = ({
     m.getAllQuestions().forEach((question) => {
       if (question.getType() === 'boolean') question.displayMode = 'switch';
     });
+    // The department follows the programme, so the two cannot disagree.
+    const programme = m.getQuestionByName('programme_id');
+    const department = m.getQuestionByName('department_id');
+    if (programme && department) {
+      let programmes: { id: string; departmentId: string }[] = [];
+      const syncDepartment = () => {
+        const departmentId = programmes.find((item) => item.id === programme.value)?.departmentId;
+        if (departmentId && department.value !== departmentId) m.setValue('department_id', departmentId);
+      };
+      department.readOnly = true;
+      void campusRepository.programmes().then((rows) => {
+        programmes = rows;
+        syncDepartment();
+      });
+      m.onValueChanged.add((_, options) => {
+        if (options.name === 'programme_id') syncDepartment();
+      });
+      m.onAfterRenderSurvey.add(syncDepartment);
+    }
+    // These dropdowns list student names, so the stored "Student ID" title would mislead.
+    const studentChoice = m.getQuestionByName('student_number');
+    if (studentChoice?.getType() === 'dropdown') studentChoice.title = 'Student';
     return m;
     // The model is rebuilt only for a new schema or display mode, like the designer's render().
     // eslint-disable-next-line react-hooks/exhaustive-deps

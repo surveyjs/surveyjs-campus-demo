@@ -206,6 +206,72 @@
   white-space: nowrap;
   word-break: normal;
 }
+/* Below the desktop width the pinned action column covered the last data columns. */
+@media (width < 80rem) {
+  .record-matrix .sd-table__cell.sd-table__cell--actions:not(.sd-table__cell--vertical):first-of-type,
+  .record-matrix .sd-table__cell.sd-table__cell--actions:not(.sd-table__cell--vertical):last-of-type,
+  .record-matrix .sd-table__cell.sd-table__cell--action:first-of-type,
+  .record-matrix .sd-table__cell.sd-table__cell--action:last-of-type {
+    position: static;
+    left: auto;
+    right: auto;
+  }
+}
+/* The stacked mobile row keeps the empty row-title cell, which left a blank gap above the first field. */
+.record-matrix .sd-question--mobile .sd-table__cell--row-text {
+  display: none;
+}
+/* Read-only record panels show values, not editable controls. */
+.record-panels :is(.sd-input, .sd-dropdown, textarea) {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  resize: none;
+  pointer-events: none;
+}
+.record-panels :is(.sd-dropdown__filter-string-input, .sd-dropdown-action-bar, .sd-dropdown__chevron-button) {
+  pointer-events: none;
+}
+.record-panels .sd-dropdown__chevron-button,
+.record-panels .sd-editor-chevron {
+  display: none;
+}
+/* Paired questions stay side by side only while each half is wide enough to read. */
+@media (width < 40rem) {
+  .native-survey .sd-row--multiple {
+    flex-wrap: wrap;
+  }
+  .native-survey .sd-row--multiple > .sd-element-wrapper,
+  .native-survey .sd-row--multiple > .sd-question,
+  .native-survey .sd-row--multiple > .sd-panel {
+    width: 100% !important;
+    max-width: 100% !important;
+    flex: 1 1 100% !important;
+  }
+}
+.record-matrix--empty .sd-table-wrapper,
+.record-matrix--empty .sd-table {
+  display: none;
+}
+/* The filter dialog keeps its Apply button above the demo dock. */
+.sv-popup--overlay .sv-popup__container,
+.sd-popup--overlay .sd-popup__container,
+.sd-filter-modal--mobile > .sv-popup__container {
+  padding-bottom: var(--campus-dock-offset);
+}
+/* Room for the SurveyJS outline label above the filter bar. */
+:root[data-survey-outlines="true"] :is(.record-matrix, .record-panels) .sd-root-modern {
+  padding-top: 28px;
+}
+/* Forms end after their buttons. */
+.native-survey .sd-body {
+  padding-bottom: 0;
+}
+.native-survey .sd-action-bar,
+.native-survey .sd-footer {
+  padding-bottom: 8px;
+}
+
 /* The matrix row-title column stays in the table so data cells stay under their headers. */
 .record-matrix .sd-table__cell--row-text,
 .record-matrix .sd-table__cell--header.sd-table__cell--empty:not(.sd-table__cell--action) {

@@ -1,12 +1,27 @@
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Modal } from '../components/common/Dialog';
 import { SurveyDialog } from '../components/forms/SurveyDialog';
-import { AdvisingList, CourseRegistrationList, HallPlaceList, SupportRequestList } from '../components/students/StudentRecords';
+import {
+  AdvisingList,
+  CourseRegistrationList,
+  EventRegistrationList,
+  HallPlaceList,
+  SupportRequestList,
+} from '../components/students/StudentRecords';
 import { campusRepository } from '../repositories/campusRepository';
-import { AdvisingMeeting, StudentProfile, SupportRequest } from '../types/campus';
+import { AdvisingMeeting, CourseRegistration, EventRegistration, HallPlace, StudentProfile, SupportRequest } from '../types/campus';
 import { AuthUser } from '../types/auth';
 import { FormId } from '../types/forms';
-import { canAdvise, canAllocateHousing, canEditStudents, canManageCatalog, canRegisterCourses, canUpdateSupport } from '../ui/access';
+import {
+  canAdvise,
+  canAllocateHousing,
+  canEditStudents,
+  canManageCatalog,
+  canRegisterCourses,
+  canRegisterEvents,
+  canUpdateSupport,
+} from '../ui/access';
 import { demoPrefill } from '../survey/demoPrefill';
 import { Breadcrumbs, Button, emptyPanelClass, PageHeading, panelClass, PanelHeading, useDocumentTitle } from '../ui/components';
 import { formatDate, fullName } from '../ui/format';
@@ -27,7 +42,10 @@ type DialogState =
   | { kind: 'support-status'; request: SupportRequest }
   | { kind: 'course' }
   | { kind: 'hall' }
-  | { kind: 'delete' };
+  | { kind: 'delete' }
+  | { kind: 'cancel-course'; course: CourseRegistration }
+  | { kind: 'cancel-event'; event: EventRegistration }
+  | { kind: 'cancel-hall'; place: HallPlace };
 
 function Facts({ items }: { items: [string, string][] }) {
   return (
@@ -49,6 +67,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
   showToast,
   portal = false,
 }) => {
+  const navigate = useNavigate();
   const [profile, setProfile] = useState<StudentProfile | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -114,7 +133,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
             Register for Another Course
           </Button>
         )}
-        {canAllocateHousing(user.role) && (
+        {canAllocateHousing(user.role) && !profile.accommodation.some((place) => place.status === 'Allocated') && (
           <Button icon="home" onClick={() => setDialog({ kind: 'hall' })}>
             Request a Hall Place
           </Button>
@@ -158,12 +177,30 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
 
       <section className={`${panelClass} mb-4`}>
         <PanelHeading title="Course Registrations" icon="book" />
-        <CourseRegistrationList courses={profile.courses} />
+        <CourseRegistrationList
+          courses={profile.courses}
+          onCancel={
+            canRegisterCourses(user.role) || user.studentId === profile.id
+              ? (course) => setDialog({ kind: 'cancel-course', course })
+              : undefined
+          }
+        />
+      </section>
+
+      <section className={`${panelClass} mb-4`}>
+        <PanelHeading title="Event Registrations" icon="calendar" />
+        <EventRegistrationList
+          events={profile.events}
+          onCancel={canRegisterEvents(user.role) ? (event) => setDialog({ kind: 'cancel-event', event }) : undefined}
+        />
       </section>
 
       <section className={`${panelClass} mb-4`}>
         <PanelHeading title="Accommodation" icon="home" />
-        <HallPlaceList places={profile.accommodation} />
+        <HallPlaceList
+          places={profile.accommodation}
+          onCancel={canAllocateHousing(user.role) ? (place) => setDialog({ kind: 'cancel-hall', place }) : undefined}
+        />
       </section>
 
       <section className={`${panelClass} mb-4`}>
@@ -250,18 +287,45 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           formId="course-registration"
           heading="Register for a Course"
           data={{ student_number: profile.studentNumber }}
-          prefill={demoPrefill.courseRegistration}
+          prefill={{
+            ...demoPrefill.courseRegistration,
+            student_number: profile.studentNumber,
+            course_code: profile.courses.some((course) => course.courseCode === demoPrefill.courseRegistration.course_code)
+              ? ''
+              : demoPrefill.courseRegistration.course_code,
+            notes: `${name} asked to join this course.`,
+          }}
           onClose={() => setDialog(null)}
           onCustomize={customize && (() => customize('course-registration', dialog))}
           configure={(model) => {
             const question = model.getQuestionByName('student_number');
             if (question) question.readOnly = true;
+            let courses: { courseCode: string; prerequisites: unknown[] }[] = [];
+            const sync = () => {
+              const course = courses.find((item) => item.courseCode === model.getValue('course_code'));
+              const confirmation = model.getQuestionByName('prerequisite_confirmation');
+              if (!confirmation) return;
+              const needed = !!course?.prerequisites.length;
+              confirmation.visible = needed || !course;
+              confirmation.isRequired = needed;
+              if (course && !needed) model.setValue('prerequisite_confirmation', true);
+            };
+            void campusRepository.courses().then((rows) => {
+              courses = rows;
+              sync();
+            });
+            model.onValueChanged.add((_, options) => {
+              if (options.name === 'course_code') sync();
+            });
           }}
           onSave={async (data) => {
             const code = String(data.course_code ?? '');
             const course = (await campusRepository.courses()).find((item) => item.courseCode === code);
             if (!course) throw new Error('Select a course.');
-            await campusRepository.registerForCourse(course.id, data);
+            await campusRepository.registerForCourse(course.id, {
+              ...data,
+              prerequisite_confirmation: course.prerequisites.length ? data.prerequisite_confirmation : true,
+            });
             showToast('Course registration saved.');
           }}
         />
@@ -271,7 +335,11 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           formId="accommodation-application"
           heading="Request a Hall Place"
           data={{ student_number: profile.studentNumber }}
-          prefill={demoPrefill.hallApplication}
+          prefill={{
+            ...demoPrefill.hallApplication,
+            student_number: profile.studentNumber,
+            notes: `${name} asked for a hall place.`,
+          }}
           onClose={() => setDialog(null)}
           onCustomize={customize && (() => customize('accommodation-application', dialog))}
           configure={(model) => {
@@ -301,7 +369,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                     .deleteStudent(profile.id)
                     .then(() => {
                       showToast('Student removed.');
-                      window.location.assign('/manage');
+                      navigate('/manage');
                     })
                     .catch((deleteError: Error) => setError(deleteError.message));
                 }}
@@ -312,6 +380,92 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           }
         >
           <p>Remove {name} ({profile.studentNumber}) from the campus records?</p>
+        </Modal>
+      )}
+      {dialog?.kind === 'cancel-course' && (
+        <Modal
+          heading="Cancel registration"
+          description="The place opens again for another student."
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <Button onClick={() => setDialog(null)}>Keep Registration</Button>
+              <Button
+                variant="danger"
+                onClick={() => {
+                  campusRepository
+                    .cancelCourseRegistration(dialog.course.courseId, dialog.course.id)
+                    .then(() => {
+                      setDialog(null);
+                      showToast('Course registration cancelled.');
+                    })
+                    .catch((cancelError: Error) => setError(cancelError.message));
+                }}
+              >
+                Cancel Registration
+              </Button>
+            </>
+          }
+        >
+          <p>
+            Cancel the registration for {dialog.course.courseCode} {dialog.course.courseName}?
+          </p>
+        </Modal>
+      )}
+      {dialog?.kind === 'cancel-event' && (
+        <Modal
+          heading="Cancel registration"
+          description="The place opens again for another student."
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <Button onClick={() => setDialog(null)}>Keep Registration</Button>
+              <Button
+                variant="danger"
+                onClick={() => {
+                  campusRepository
+                    .cancelEventRegistration(dialog.event.eventId, dialog.event.id)
+                    .then(() => {
+                      setDialog(null);
+                      showToast('Event registration cancelled.');
+                    })
+                    .catch((cancelError: Error) => setError(cancelError.message));
+                }}
+              >
+                Cancel Registration
+              </Button>
+            </>
+          }
+        >
+          <p>Cancel the registration for {dialog.event.eventName}?</p>
+        </Modal>
+      )}
+      {dialog?.kind === 'cancel-hall' && (
+        <Modal
+          heading="Cancel hall place"
+          description="The place opens again for another student."
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <Button onClick={() => setDialog(null)}>Keep Hall Place</Button>
+              <Button
+                variant="danger"
+                onClick={() => {
+                  campusRepository
+                    .cancelHallPlace(dialog.place.residenceId, dialog.place.id)
+                    .then(() => {
+                      setDialog(null);
+                      showToast('Hall place cancelled.');
+                    })
+                    .catch((cancelError: Error) => setError(cancelError.message));
+                }}
+              >
+                Cancel Hall Place
+              </Button>
+            </>
+          }
+        >
+          <p>Cancel the place in {dialog.place.residenceName}?</p>
         </Modal>
       )}
     </>

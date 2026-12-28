@@ -61,12 +61,12 @@ export const Modal: React.FC<ModalProps> = ({ heading, description, form = false
   <Dialog
     label={heading}
     className={cx(
-      'top-0 right-0 bottom-(--campus-dock-offset) left-0 m-auto h-fit max-h-[calc(100dvh-var(--campus-dock-offset)-4rem)] rounded-xl ring-1 ring-foreground/10',
+      'top-0 right-0 bottom-(--campus-dock-offset) left-0 m-auto h-fit max-h-[calc(100dvh-var(--campus-dock-offset)-4rem)] flex-col overflow-hidden rounded-xl ring-1 ring-foreground/10 open:flex',
       form ? 'w-190 max-w-[calc(100vw-24px)] md:max-w-[calc(100vw-32px)]' : 'w-130 max-w-[calc(100vw-32px)]',
     )}
     onClose={onClose}
   >
-    <div className={cx('flex items-start justify-between gap-4 p-4', form && 'items-center')}>
+    <div className={cx('flex shrink-0 items-start justify-between gap-4 p-4', form && 'items-center')}>
       <div className="min-w-0">
         <h2 className="text-base leading-none font-medium wrap-anywhere">{heading}</h2>
         {description && <p className="mt-2 text-sm text-muted-foreground">{description}</p>}
@@ -75,7 +75,7 @@ export const Modal: React.FC<ModalProps> = ({ heading, description, form = false
         <Icon name="x" className="size-4" />
       </button>
     </div>
-    <div className={form ? '' : 'px-4 pb-4 text-sm text-muted-foreground'}>{children}</div>
-    {footer && <div className="flex justify-end gap-2 border-t bg-muted/50 p-4">{footer}</div>}
+    <div className={cx('min-h-0 overflow-y-auto', !form && 'px-4 pb-4 text-sm text-muted-foreground')}>{children}</div>
+    {footer && <div className="flex shrink-0 justify-end gap-2 border-t bg-muted/50 p-4">{footer}</div>}
   </Dialog>
 );

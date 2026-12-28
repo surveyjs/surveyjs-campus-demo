@@ -94,6 +94,7 @@ export interface SupportRequest {
 
 export interface StudentProfile extends Student {
   courses: CourseRegistration[];
+  events: EventRegistration[];
   advising: AdvisingMeeting[];
   supportRequests: SupportRequest[];
   accommodation: HallPlace[];
@@ -102,6 +103,16 @@ export interface StudentProfile extends Student {
 export interface CoursePrerequisite {
   courseCode: string;
   name: string;
+}
+
+export interface CourseRegistrationRecord {
+  id: string;
+  studentId: string;
+  studentNumber: string;
+  studentName: string;
+  enrollmentType: string;
+  registrationDate: string;
+  status: string;
 }
 
 export interface Course {
@@ -120,6 +131,20 @@ export interface Course {
   availablePlaces: number;
   status: string;
   prerequisites: CoursePrerequisite[];
+}
+
+export interface CourseDetail extends Course {
+  registrations: CourseRegistrationRecord[];
+}
+
+export interface EventRegistration {
+  id: string;
+  eventId: string;
+  eventName: string;
+  eventDate: string;
+  location: string;
+  areaOfInterest: string;
+  status: string;
 }
 
 export interface CourseInput {

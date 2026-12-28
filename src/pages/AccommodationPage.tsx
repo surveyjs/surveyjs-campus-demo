@@ -7,6 +7,7 @@ import { Residence } from '../types/campus';
 import { AuthUser } from '../types/auth';
 import { FormId } from '../types/forms';
 import { canAllocateHousing, canManageCatalog } from '../ui/access';
+import { Modal } from '../components/common/Dialog';
 import { Breadcrumbs, Button, emptyPanelClass, PageHeading, panelClass, PanelHeading, Pill, useDocumentTitle } from '../ui/components';
 import { demoPrefill } from '../survey/demoPrefill';
 
@@ -53,6 +54,7 @@ export const AccommodationPage: React.FC<AccommodationPageProps> = ({ user, onOp
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [dialog, setDialog] = useState<DialogState | null>(null);
+  const [pendingCancel, setPendingCancel] = useState<Residence['residents'][number] | null>(null);
   const openBuilder = (formId: FormId, next: DialogState) => {
     setDialog(null);
     onOpenFormBuilder(formId, () => setDialog(next));
@@ -89,6 +91,7 @@ export const AccommodationPage: React.FC<AccommodationPageProps> = ({ user, onOp
   }, [residenceId]);
 
   const residence = detail;
+  const ownPlace = user.role === 'student' ? residence?.residents.find((person) => person.studentId === user.studentId) : undefined;
 
   const records = useMemo(
     () =>
@@ -138,9 +141,14 @@ export const AccommodationPage: React.FC<AccommodationPageProps> = ({ user, onOp
           <Breadcrumbs items={[{ label: 'Accommodation', path: '/accommodation' }, { label: residence.name }]} />
           <PageHeading title={residence.name} description={residence.category} icon="home" />
           <div className="mb-5 flex flex-wrap gap-2">
-            {canAllocateHousing(user.role) && residence.occupancyStatus === 'Open' && (
+            {canAllocateHousing(user.role) && residence.occupancyStatus === 'Open' && !ownPlace && (
               <Button variant="primary" onClick={() => setDialog({ kind: 'allocate', residence })}>
                 Request a Hall Place
+              </Button>
+            )}
+            {ownPlace && (
+              <Button variant="danger" onClick={() => setPendingCancel(ownPlace)}>
+                Cancel Hall Place
               </Button>
             )}
             {canManageCatalog(user.role) && (
@@ -177,7 +185,7 @@ export const AccommodationPage: React.FC<AccommodationPageProps> = ({ user, onOp
                 getRowActions={(id) => {
                   const person = residence.residents.find((item) => item.id === id);
                   if (!person || (user.role === 'student' && person.studentId !== user.studentId)) return [];
-                  return [
+                  const actions = [
                     {
                       id: 'open-profile',
                       title: 'Open Profile',
@@ -185,10 +193,21 @@ export const AccommodationPage: React.FC<AccommodationPageProps> = ({ user, onOp
                       run: () => navigate(`/students/${person.studentId}`),
                     },
                   ];
+                  if (canAllocateHousing(user.role) && user.role !== 'student') {
+                    actions.push({
+                      id: 'cancel-place',
+                      title: 'Cancel',
+                      ariaLabel: `Cancel hall place: ${person.studentName}`,
+                      run: () => setPendingCancel(person),
+                    });
+                  }
+                  return actions;
                 }}
               />
             ) : (
-              <p className="px-4 py-4 text-sm text-muted-foreground">No named residents yet.</p>
+              <p className="px-4 py-4 text-sm text-muted-foreground">
+                {user.role === 'student' ? 'You do not have a place in this hall.' : 'No named residents yet.'}
+              </p>
             )}
           </section>
         </>
@@ -220,13 +239,14 @@ export const AccommodationPage: React.FC<AccommodationPageProps> = ({ user, onOp
                 searchFields={SEARCH_FIELDS}
                 searchPlaceholder="Hall or location"
                 pageSize={PAGE_SIZE}
+                noEntriesText="No halls match these filters."
                 getRowActions={(id) => {
                   const item = residences.find((row) => row.id === id);
                   if (!item) return [];
                   return [
                     {
                       id: 'open-hall',
-                      title: 'Open',
+                      title: 'Details',
                       ariaLabel: `Open Hall: ${item.name}`,
                       run: () => navigate(`/accommodation/${item.id}`),
                     },
@@ -269,7 +289,17 @@ export const AccommodationPage: React.FC<AccommodationPageProps> = ({ user, onOp
           formId="accommodation-application"
           heading={dialog.residence ? `Request a place in ${dialog.residence.name}` : 'Request a Hall Place'}
           data={{ student_number: ownStudentNumber ?? '', residence_id: dialog.residence?.id ?? '' }}
-          prefill={demoPrefill.hallApplication}
+          prefill={{
+            ...demoPrefill.hallApplication,
+            student_number:
+              user.role === 'student'
+                ? ownStudentNumber ?? ''
+                : dialog.residence?.residents.some((person) => person.studentNumber === demoPrefill.hallApplication.student_number)
+                  ? ''
+                  : demoPrefill.hallApplication.student_number,
+            residence_id: dialog.residence?.id ?? demoPrefill.hallApplication.residence_id,
+            notes: dialog.residence ? `Requesting a place in ${dialog.residence.name}.` : demoPrefill.hallApplication.notes,
+          }}
           onClose={() => setDialog(null)}
           onCustomize={customize && (() => customize('accommodation-application', dialog))}
           configure={(model) => {
@@ -289,6 +319,39 @@ export const AccommodationPage: React.FC<AccommodationPageProps> = ({ user, onOp
             showToast('Hall place saved.');
           }}
         />
+      )}
+      {pendingCancel && residence && (
+        <Modal
+          heading="Cancel hall place"
+          description="The place opens again for another student."
+          onClose={() => setPendingCancel(null)}
+          footer={
+            <>
+              <Button onClick={() => setPendingCancel(null)}>Keep Hall Place</Button>
+              <Button
+                variant="danger"
+                onClick={() => {
+                  campusRepository
+                    .cancelHallPlace(residence.id, pendingCancel.id)
+                    .then(() => {
+                      setPendingCancel(null);
+                      showToast('Hall place cancelled.');
+                    })
+                    .catch((cancelError: Error) => {
+                      setPendingCancel(null);
+                      setError(cancelError.message);
+                    });
+                }}
+              >
+                Cancel Hall Place
+              </Button>
+            </>
+          }
+        >
+          <p>
+            Cancel the hall place of {pendingCancel.studentName} in {residence.name}?
+          </p>
+        </Modal>
       )}
     </>
   );

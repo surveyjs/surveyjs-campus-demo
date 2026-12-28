@@ -264,7 +264,7 @@ export function createApp(db: CampusDb) {
 
   app.get('/api/courses/:id', authenticate, (req, res) => {
     try {
-      res.json(db.course(req.params.id));
+      res.json(db.course(req.params.id, (req as AuthedRequest).user));
     } catch (error) {
       fail(res, error);
     }
@@ -291,12 +291,20 @@ export function createApp(db: CampusDb) {
   app.post('/api/courses/:id/registrations', authenticate, allow('administrator', 'academic'), (req, res) => {
     try {
       const body = recordBody(req);
-      const course = db.course(req.params.id);
+      const course = db.course(req.params.id, (req as AuthedRequest).user);
       if (body.record.courseCode && String(body.record.courseCode).toUpperCase() !== course.courseCode) {
         throw new CampusError('The selected course does not match this registration.');
       }
       body.record.courseCode = course.courseCode;
       res.status(201).json(db.registerForCourse(body.record, (req as AuthedRequest).user, body.formVersionId, body.response));
+    } catch (error) {
+      fail(res, error);
+    }
+  });
+
+  app.delete('/api/courses/:id/registrations/:registrationId', authenticate, allow('administrator', 'academic', 'student'), (req, res) => {
+    try {
+      res.json(db.cancelCourseRegistration(req.params.id, req.params.registrationId, (req as AuthedRequest).user));
     } catch (error) {
       fail(res, error);
     }
@@ -308,7 +316,7 @@ export function createApp(db: CampusDb) {
 
   app.get('/api/events/:id', authenticate, (req, res) => {
     try {
-      res.json(db.event(req.params.id));
+      res.json(db.event(req.params.id, (req as AuthedRequest).user));
     } catch (error) {
       fail(res, error);
     }
@@ -338,7 +346,7 @@ export function createApp(db: CampusDb) {
 
   app.get('/api/residences/:id', authenticate, (req, res) => {
     try {
-      res.json(db.residence(req.params.id));
+      res.json(db.residence(req.params.id, (req as AuthedRequest).user));
     } catch (error) {
       fail(res, error);
     }
@@ -375,6 +383,22 @@ export function createApp(db: CampusDb) {
     try {
       const body = recordBody(req);
       res.status(201).json(db.registerForEvent(req.params.id, body.record, (req as AuthedRequest).user, body.formVersionId, body.response));
+    } catch (error) {
+      fail(res, error);
+    }
+  });
+
+  app.delete('/api/events/:id/registrations/:registrationId', authenticate, allow('administrator', 'academic', 'student'), (req, res) => {
+    try {
+      res.json(db.cancelEventRegistration(req.params.id, req.params.registrationId, (req as AuthedRequest).user));
+    } catch (error) {
+      fail(res, error);
+    }
+  });
+
+  app.delete('/api/residences/:id/allocations/:allocationId', authenticate, allow('administrator', 'support', 'student'), (req, res) => {
+    try {
+      res.json(db.cancelHallPlace(req.params.id, req.params.allocationId, (req as AuthedRequest).user));
     } catch (error) {
       fail(res, error);
     }

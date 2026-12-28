@@ -8,7 +8,7 @@ import { Icon } from '../../ui/Icon';
 const NavItem: React.FC<{ label: string; path: string; active: boolean }> = ({ label, path, active }) => (
   <Link
     to={path}
-    className="inline-flex h-9 items-center justify-center rounded-lg px-2.5 py-1.5 text-sm font-medium whitespace-nowrap text-foreground transition-colors hover:bg-muted focus:bg-muted aria-[current=page]:bg-muted/50 aria-[current=page]:hover:bg-muted"
+    className="inline-flex h-9 items-center justify-center rounded-lg px-2.5 py-1.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:bg-muted aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground aria-[current=page]:hover:bg-primary"
     aria-current={active ? 'page' : undefined}
   >
     {label}
@@ -38,12 +38,12 @@ export const AppShell: React.FC<AppShellProps> = ({ user, onLogout, children }) 
             Acme Campus
           </Link>
           <nav
-            className="order-3 flex min-h-9 basis-full flex-wrap items-center gap-1 xl:order-none xl:min-w-0 xl:basis-auto xl:flex-1 xl:flex-nowrap"
+            className="order-3 flex min-h-9 basis-full items-center gap-1 overflow-x-auto xl:order-none xl:min-w-0 xl:basis-auto xl:flex-1"
             aria-label="Primary navigation"
           >
             {!user ? null : student ? (
               <>
-                <NavItem label="My Profile" path="/portal" active={at('/portal')} />
+                <NavItem label="My Profile" path="/portal" active={at('/portal') || pathname === `/students/${user.studentId}`} />
                 <NavItem label="Events" path="/events" active={at('/events')} />
                 <NavItem label="Courses" path="/courses" active={at('/courses')} />
                 <NavItem label="Accommodation" path="/accommodation" active={at('/accommodation')} />
@@ -68,6 +68,7 @@ export const AppShell: React.FC<AppShellProps> = ({ user, onLogout, children }) 
                 type="button"
                 className="inline-flex size-8 items-center justify-center rounded-lg text-foreground hover:bg-muted"
                 aria-label="Log out"
+                title="Log out"
                 onClick={onLogout}
               >
                 <Icon name="log-out" className="size-4" />

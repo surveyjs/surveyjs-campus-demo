@@ -19,8 +19,24 @@ interface SurveyDialogProps {
   configure?: (model: Model) => void;
 }
 
-function showError(model: Model, message: string) {
-  const question = model.getAllQuestions().find((item) => item.isVisible) ?? model.getAllQuestions()[0];
+// Server messages name the field they belong to. Anything else stays on the first visible question.
+const ERROR_FIELDS: [RegExp, string][] = [
+  [/prerequisite/i, 'prerequisite_confirmation'],
+  [/student/i, 'student_number'],
+  [/course/i, 'course_code'],
+  [/hall/i, 'residence_id'],
+  [/advisor/i, 'advisor_id'],
+  [/staff/i, 'assigned_to'],
+  [/department/i, 'department_id'],
+  [/programme/i, 'programme_id'],
+  [/email/i, 'email'],
+  [/capacity/i, 'capacity'],
+];
+
+export function showFormError(model: Model, message: string) {
+  const visible = model.getAllQuestions().filter((item) => item.isVisible);
+  const field = ERROR_FIELDS.find(([pattern]) => pattern.test(message))?.[1];
+  const question = visible.find((item) => item.name === field) ?? visible[0] ?? model.getAllQuestions()[0];
   question?.addError(new SurveyError(message));
 }
 
@@ -55,7 +71,7 @@ export const SurveyDialog: React.FC<SurveyDialogProps> = ({
           pending.current = true;
           onSave(answers)
             .then(onClose)
-            .catch((error: Error) => showError(model, error.message))
+            .catch((error: Error) => showFormError(model, error.message))
             .finally(() => {
               pending.current = false;
             });

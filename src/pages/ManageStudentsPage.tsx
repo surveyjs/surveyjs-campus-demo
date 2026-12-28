@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FilterFieldConfig, RecordBrowser, recordChoices, recordField } from '../components/RecordBrowser';
+import { FilterFieldConfig, RecordBrowser, recordChoices, recordColumn } from '../components/RecordBrowser';
 import { campusRepository } from '../repositories/campusRepository';
 import { Student } from '../types/campus';
 import { PageHeading, panelClass, useDocumentTitle } from '../ui/components';
@@ -39,22 +39,21 @@ export const ManageStudentsPage: React.FC = () => {
     return campusRepository.subscribe(load);
   }, []);
 
-  const panelElements = useMemo(
+  const columns = useMemo(
     () => [
-      recordField('name', 'Name', { visible: false }),
-      recordField('firstName', 'First name'),
-      recordField('lastName', 'Last name', { startWithNewLine: false }),
-      recordField('studentNumber', 'Student ID'),
-      recordField('dateOfBirth', 'Date of birth', { inputType: 'date', startWithNewLine: false }),
-      recordField('programme', 'Programme', { choices: recordChoices(students.map((student) => student.programmeName)) }),
-      recordField('department', 'Department', {
+      recordColumn('name', 'Name'),
+      recordColumn('studentNumber', 'Student ID'),
+      recordColumn('programme', 'Programme', { choices: recordChoices(students.map((student) => student.programmeName)) }),
+      recordColumn('department', 'Department', {
         choices: recordChoices(students.map((student) => student.departmentName)),
-        startWithNewLine: false,
+        visible: false,
       }),
-      recordField('academicYear', 'Academic year', { choices: recordChoices(students.map((student) => student.academicYear)) }),
-      recordField('status', 'Enrollment status', { choices: STATUSES, startWithNewLine: false }),
-      recordField('email', 'Email'),
-      recordField('phone', 'Phone', { startWithNewLine: false }),
+      recordColumn('academicYear', 'Academic year', {
+        choices: recordChoices(students.map((student) => student.academicYear)),
+        visible: false,
+      }),
+      recordColumn('dateOfBirth', 'Date of birth', { inputType: 'date', visible: false }),
+      recordColumn('status', 'Status', { choices: STATUSES }),
     ],
     [students],
   );
@@ -63,19 +62,14 @@ export const ManageStudentsPage: React.FC = () => {
     () =>
       students.map((student) => ({
         id: student.id,
-        panel: {
-          id: student.id,
+        cells: {
           name: fullName(student.firstName, student.lastName),
-          firstName: student.firstName,
-          lastName: student.lastName,
           studentNumber: student.studentNumber,
-          dateOfBirth: student.dateOfBirth,
           programme: student.programmeName,
           department: student.departmentName,
           academicYear: student.academicYear,
+          dateOfBirth: student.dateOfBirth,
           status: student.status,
-          email: student.email,
-          phone: student.phone || '—',
         },
       })),
     [students],
@@ -85,7 +79,7 @@ export const ManageStudentsPage: React.FC = () => {
     <>
       <PageHeading
         title="Manage Students"
-        description="Search by name or student ID. Expand a student to see their details and open the profile."
+        description="Search by name or student ID. Open a student to see their details and profile."
         icon="users"
       />
       {error && <p className="mb-4 rounded-lg bg-danger/10 px-2.5 py-2 text-sm text-danger">{error}</p>}
@@ -94,17 +88,16 @@ export const ManageStudentsPage: React.FC = () => {
       ) : (
         <section className={panelClass}>
           <RecordBrowser
-            kind="panel"
+            kind="matrix"
             hostId="records-students"
             records={records}
-            panelElements={panelElements}
+            columns={columns}
             filterFields={FILTER_FIELDS}
             searchFields={SEARCH_FIELDS}
             searchPlaceholder="Name or student ID"
-            templateTitle="{panel.name} · {panel.studentNumber}"
             pageSize={PAGE_SIZE}
-            noEntriesText="No students matched your search"
-            getPanelActions={(id) => {
+            noEntriesText="No students matched your search."
+            getRowActions={(id) => {
               const student = students.find((item) => item.id === id);
               if (!student) return [];
               return [

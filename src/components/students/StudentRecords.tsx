@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FilterFieldConfig, RecordBrowser, recordColumn, recordField } from '../RecordBrowser';
-import { AdvisingMeeting, CourseRegistration, HallPlace, SupportRequest } from '../../types/campus';
+import { RecordBrowser, recordColumn, recordField } from '../RecordBrowser';
+import { AdvisingMeeting, CourseRegistration, EventRegistration, HallPlace, SupportRequest } from '../../types/campus';
 import { formatDate } from '../../ui/format';
 
 const Empty = ({ children }: { children: string }) => <p className="px-4 py-4 text-sm text-muted-foreground">{children}</p>;
@@ -15,7 +15,7 @@ const COURSE_COLUMNS = [
   recordColumn('status', 'Status'),
 ];
 
-export function CourseRegistrationList({ courses }: { courses: CourseRegistration[] }) {
+export function CourseRegistrationList({ courses, onCancel }: { courses: CourseRegistration[]; onCancel?: (course: CourseRegistration) => void }) {
   const navigate = useNavigate();
   const records = useMemo(
     () =>
@@ -42,14 +42,23 @@ export function CourseRegistrationList({ courses }: { courses: CourseRegistratio
       getRowActions={(id) => {
         const course = courses.find((item) => item.id === id);
         if (!course) return [];
-        return [
+        const actions = [
           {
             id: 'open-course',
-            title: 'Open',
+            title: 'Details',
             ariaLabel: `Open Course: ${course.courseCode} ${course.courseName}`,
             run: () => navigate(`/courses/${course.courseId}`),
           },
         ];
+        if (onCancel) {
+          actions.push({
+            id: 'cancel-course',
+            title: 'Cancel',
+            ariaLabel: `Cancel registration: ${course.courseCode}`,
+            run: () => onCancel(course),
+          });
+        }
+        return actions;
       }}
     />
   );
@@ -63,7 +72,7 @@ const HALL_COLUMNS = [
   recordColumn('status', 'Status'),
 ];
 
-export function HallPlaceList({ places }: { places: HallPlace[] }) {
+export function HallPlaceList({ places, onCancel }: { places: HallPlace[]; onCancel?: (place: HallPlace) => void }) {
   const navigate = useNavigate();
   const records = useMemo(
     () =>
@@ -89,14 +98,23 @@ export function HallPlaceList({ places }: { places: HallPlace[] }) {
       getRowActions={(id) => {
         const place = places.find((item) => item.id === id);
         if (!place) return [];
-        return [
+        const actions = [
           {
             id: 'open-hall',
-            title: 'Open',
+            title: 'Details',
             ariaLabel: `Open Hall: ${place.residenceName}`,
             run: () => navigate(`/accommodation/${place.residenceId}`),
           },
         ];
+        if (onCancel) {
+          actions.push({
+            id: 'cancel-hall',
+            title: 'Cancel',
+            ariaLabel: `Cancel hall place: ${place.residenceName}`,
+            run: () => onCancel(place),
+          });
+        }
+        return actions;
       }}
     />
   );
@@ -134,10 +152,68 @@ export function AdvisingList({ meetings, onEdit }: { meetings: AdvisingMeeting[]
       records={records}
       panelElements={ADVISING_FIELDS}
       templateTitle="{panel.title}"
+      allowSort={false}
+      pageSize={20}
       getPanelActions={(id) => {
         const meeting = meetings.find((item) => item.id === id);
         if (!meeting || !onEdit) return [];
         return [{ id: 'edit-advising', title: 'Edit', ariaLabel: `Edit Advising Meeting: ${meeting.topic}`, run: () => onEdit(meeting) }];
+      }}
+    />
+  );
+}
+
+const EVENT_COLUMNS = [
+  recordColumn('eventName', 'Event'),
+  recordColumn('eventDate', 'When', { inputType: 'datetime-local' }),
+  recordColumn('location', 'Where'),
+  recordColumn('areaOfInterest', 'Area of interest'),
+  recordColumn('status', 'Status'),
+];
+
+export function EventRegistrationList({ events, onCancel }: { events: EventRegistration[]; onCancel?: (event: EventRegistration) => void }) {
+  const navigate = useNavigate();
+  const records = useMemo(
+    () =>
+      events.map((event) => ({
+        id: event.id,
+        cells: {
+          eventName: event.eventName,
+          eventDate: event.eventDate,
+          location: event.location,
+          areaOfInterest: event.areaOfInterest || 'No area recorded',
+          status: event.status,
+        },
+      })),
+    [events],
+  );
+  if (!events.length) return <Empty>No event registrations yet.</Empty>;
+  return (
+    <RecordBrowser
+      kind="matrix"
+      hostId="records-student-events"
+      records={records}
+      columns={EVENT_COLUMNS}
+      getRowActions={(id) => {
+        const event = events.find((item) => item.id === id);
+        if (!event) return [];
+        const actions = [
+          {
+            id: 'open-event',
+            title: 'Details',
+            ariaLabel: `Open Event: ${event.eventName}`,
+            run: () => navigate(`/events/${event.eventId}`),
+          },
+        ];
+        if (onCancel) {
+          actions.push({
+            id: 'cancel-event',
+            title: 'Cancel',
+            ariaLabel: `Cancel registration: ${event.eventName}`,
+            run: () => onCancel(event),
+          });
+        }
+        return actions;
       }}
     />
   );
@@ -161,13 +237,6 @@ const SUPPORT_FIELDS = [
   }),
   recordField('history', 'History', { type: 'comment', autoGrow: true, visibleIf: '{panel.hasHistory} notempty' }),
 ];
-const SUPPORT_SEARCH_FIELDS = ['description', 'assignedTo'];
-const SUPPORT_FILTER_FIELDS: FilterFieldConfig[] = [
-  { name: 'status' },
-  { name: 'requestType' },
-  { name: 'priority', showInQuickFilters: false },
-];
-
 export function SupportRequestList({
   requests,
   onUpdate,
@@ -210,10 +279,8 @@ export function SupportRequestList({
       records={records}
       panelElements={SUPPORT_FIELDS}
       templateTitle="{panel.requestType} · {panel.status}"
-      searchFields={SUPPORT_SEARCH_FIELDS}
-      filterFields={SUPPORT_FILTER_FIELDS}
-      searchPlaceholder="Description or assignee"
-      noEntriesText="No support requests match these filters."
+      allowSort={false}
+      pageSize={20}
       getPanelActions={(id) => {
         const request = requests.find((item) => item.id === id);
         if (!request || !onUpdate) return [];

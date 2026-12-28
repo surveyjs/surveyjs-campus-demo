@@ -3,10 +3,11 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { SurveyDialog } from '../components/forms/SurveyDialog';
 import { FilterFieldConfig, RecordBrowser, recordChoices, recordColumn } from '../components/RecordBrowser';
 import { campusRepository } from '../repositories/campusRepository';
-import { Course } from '../types/campus';
+import { Course, CourseDetail } from '../types/campus';
 import { AuthUser } from '../types/auth';
 import { FormId } from '../types/forms';
 import { canManageCatalog, canRegisterCourses } from '../ui/access';
+import { Modal } from '../components/common/Dialog';
 import { Breadcrumbs, Button, emptyPanelClass, PageHeading, panelClass, PanelHeading, Pill, useDocumentTitle } from '../ui/components';
 import { placesLabel } from '../ui/format';
 import { demoPrefill } from '../survey/demoPrefill';
@@ -18,10 +19,17 @@ interface CoursesPageProps {
   ownStudentNumber?: string;
 }
 
-type DialogState = { kind: 'edit'; course?: Course } | { kind: 'register'; course: Course };
+type DialogState = { kind: 'edit'; course?: Course } | { kind: 'register'; course: CourseDetail };
 
 const PAGE_SIZE = 10;
 const SEARCH_FIELDS = ['courseCode', 'name', 'instructor'];
+const REGISTRATION_COLUMNS = [
+  recordColumn('studentName', 'Student'),
+  recordColumn('studentNumber', 'Student ID'),
+  recordColumn('enrollmentType', 'Enrollment type'),
+  recordColumn('registrationDate', 'Registered', { inputType: 'date' }),
+  recordColumn('status', 'Status'),
+];
 const FILTER_FIELDS: FilterFieldConfig[] = [
   { name: 'department', showInQuickFilters: false },
   { name: 'semester' },
@@ -37,12 +45,14 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ user, onOpenFormBuilde
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [dialog, setDialog] = useState<DialogState | null>(null);
+  const [pendingCancel, setPendingCancel] = useState<CourseDetail['registrations'][number] | null>(null);
   const openBuilder = (formId: FormId, next: DialogState) => {
     setDialog(null);
     onOpenFormBuilder(formId, () => setDialog(next));
   };
   const customize = canManageCatalog(user.role) ? openBuilder : undefined;
-  const course = courses.find((item) => item.id === courseId);
+  const [detail, setDetail] = useState<CourseDetail | null>(null);
+  const course = detail?.id === courseId ? detail : undefined;
   useDocumentTitle(course ? course.courseCode : 'Courses');
 
   useEffect(() => {
@@ -59,14 +69,40 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ user, onOpenFormBuilde
     return campusRepository.subscribe(load);
   }, []);
 
+  useEffect(() => {
+    if (!courseId) {
+      setDetail(null);
+      return;
+    }
+    const load = () =>
+      campusRepository
+        .course(courseId)
+        .then(setDetail)
+        .catch((loadError: Error) => setError(loadError.message));
+    load();
+    return campusRepository.subscribe(load);
+  }, [courseId]);
+
+  const registrationRecords = useMemo(
+    () =>
+      (course?.registrations ?? []).map((item) => ({
+        id: item.id,
+        cells: {
+          studentName: item.studentName,
+          studentNumber: item.studentNumber,
+          enrollmentType: item.enrollmentType,
+          registrationDate: item.registrationDate.slice(0, 10),
+          status: item.status,
+        },
+      })),
+    [course],
+  );
+
   const columns = useMemo(
     () => [
       recordColumn('courseCode', 'Code'),
       recordColumn('name', 'Course'),
-      recordColumn('department', 'Department', {
-        choices: recordChoices(courses.map((item) => item.departmentName)),
-        visible: false,
-      }),
+      recordColumn('department', 'Department', { choices: recordChoices(courses.map((item) => item.departmentName)) }),
       recordColumn('semester', 'Semester', { choices: ['Semester 1', 'Semester 2'] }),
       recordColumn('credits', 'Credits', { inputType: 'number' }),
       recordColumn('instructor', 'Instructor'),
@@ -94,7 +130,9 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ user, onOpenFormBuilde
     [courses],
   );
 
-  if (courseId && !loading && !course) {
+  if (courseId && !course && !error) return <p className="text-muted-foreground">Loading course…</p>;
+
+  if (courseId && !loading && error && !course) {
     return (
       <section className={emptyPanelClass}>
         <h2 className="text-base font-medium">Course not found</h2>
@@ -112,10 +150,13 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ user, onOpenFormBuilde
           <Breadcrumbs items={[{ label: 'Courses', path: '/courses' }, { label: course.courseCode }]} />
           <PageHeading title={`${course.courseCode} · ${course.name}`} description={course.departmentName} icon="book" />
           <div className="mb-5 flex flex-wrap gap-2">
-            {canRegisterCourses(user.role) && course.status === 'active' && (
+            {canRegisterCourses(user.role) && course.status === 'active' && course.availablePlaces > 0 && (
               <Button variant="primary" onClick={() => setDialog({ kind: 'register', course })}>
                 Register Student
               </Button>
+            )}
+            {canRegisterCourses(user.role) && course.status === 'active' && course.availablePlaces === 0 && (
+              <p className="self-center text-sm text-muted-foreground">This course has no open places.</p>
             )}
             {canManageCatalog(user.role) && (
               <Button icon="edit-2" onClick={() => setDialog({ kind: 'edit', course })}>
@@ -138,6 +179,43 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ user, onOpenFormBuilde
                 {course.prerequisites.length ? course.prerequisites.map((item) => `${item.courseCode} ${item.name}`).join(', ') : 'None'}
               </p>
             </div>
+          </section>
+          <section className={`${panelClass} mt-4`}>
+            <PanelHeading title="Registrations" icon="users" />
+            {course.registrations.length ? (
+              <RecordBrowser
+                kind="matrix"
+                hostId="records-course-registrations"
+                records={registrationRecords}
+                columns={REGISTRATION_COLUMNS}
+                getRowActions={(id) => {
+                  const item = course.registrations.find((row) => row.id === id);
+                  if (!item) return [];
+                  const actions = [];
+                  if (user.role !== 'student' || user.studentId === item.studentId) {
+                    actions.push({
+                      id: 'open-profile',
+                      title: 'Open Profile',
+                      ariaLabel: `Open Profile: ${item.studentName}`,
+                      run: () => navigate(`/students/${item.studentId}`),
+                    });
+                  }
+                  if (canRegisterCourses(user.role)) {
+                    actions.push({
+                      id: 'cancel-registration',
+                      title: 'Cancel',
+                      ariaLabel: `Cancel registration: ${item.studentName}`,
+                      run: () => setPendingCancel(item),
+                    });
+                  }
+                  return actions;
+                }}
+              />
+            ) : (
+              <p className="px-4 py-4 text-sm text-muted-foreground">
+                {user.role === 'student' ? 'You are not registered for this course.' : 'No students are registered yet.'}
+              </p>
+            )}
           </section>
         </>
       ) : (
@@ -168,13 +246,14 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ user, onOpenFormBuilde
                 searchFields={SEARCH_FIELDS}
                 searchPlaceholder="Course code, name, or instructor"
                 pageSize={PAGE_SIZE}
+                noEntriesText="No courses match these filters."
                 getRowActions={(id) => {
                   const item = courses.find((row) => row.id === id);
                   if (!item) return [];
                   return [
                     {
                       id: 'open-course',
-                      title: 'Open',
+                      title: 'Details',
                       ariaLabel: `Open Course: ${item.courseCode} ${item.name}`,
                       run: () => navigate(`/courses/${item.id}`),
                     },
@@ -227,18 +306,66 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ user, onOpenFormBuilde
           heading={`Register for ${dialog.course.courseCode}`}
           description={placesLabel(dialog.course.availablePlaces, dialog.course.capacity)}
           data={{ course_code: dialog.course.courseCode, student_number: ownStudentNumber ?? '' }}
-          prefill={demoPrefill.courseRegistration}
-          onClose={() => setDialog(null)}
-          onCustomize={customize && (() => customize('course-registration', dialog))}
+          prefill={{
+            ...demoPrefill.courseRegistration,
+            course_code: dialog.course.courseCode,
+            student_number: dialog.course.registrations.some((item) => item.studentNumber === demoPrefill.courseRegistration.student_number)
+              ? ''
+              : demoPrefill.courseRegistration.student_number,
+            notes: `Registering for ${dialog.course.courseCode}.`,
+          }}
           configure={(model) => {
             const question = model.getQuestionByName('course_code');
             if (question) question.readOnly = true;
+            const confirmation = model.getQuestionByName('prerequisite_confirmation');
+            if (confirmation && !dialog.course.prerequisites.length) {
+              confirmation.visible = false;
+              confirmation.isRequired = false;
+            }
           }}
+          onClose={() => setDialog(null)}
+          onCustomize={customize && (() => customize('course-registration', dialog))}
           onSave={async (data) => {
-            await campusRepository.registerForCourse(dialog.course.id, data);
+            await campusRepository.registerForCourse(dialog.course.id, {
+              ...data,
+              prerequisite_confirmation: dialog.course.prerequisites.length ? data.prerequisite_confirmation : true,
+            });
             showToast('Course registration saved.');
           }}
         />
+      )}
+      {pendingCancel && course && (
+        <Modal
+          heading="Cancel registration"
+          description="The place opens again for another student."
+          onClose={() => setPendingCancel(null)}
+          footer={
+            <>
+              <Button onClick={() => setPendingCancel(null)}>Keep Registration</Button>
+              <Button
+                variant="danger"
+                onClick={() => {
+                  campusRepository
+                    .cancelCourseRegistration(course.id, pendingCancel.id)
+                    .then(() => {
+                      setPendingCancel(null);
+                      showToast('Course registration cancelled.');
+                    })
+                    .catch((cancelError: Error) => {
+                      setPendingCancel(null);
+                      setError(cancelError.message);
+                    });
+                }}
+              >
+                Cancel Registration
+              </Button>
+            </>
+          }
+        >
+          <p>
+            Cancel the registration of {pendingCancel.studentName} for {course.courseCode}?
+          </p>
+        </Modal>
       )}
     </>
   );
