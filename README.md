@@ -1,6 +1,6 @@
 # Acme Campus
 
-A campus management demo. SurveyJS Form Library renders every business form. SurveyJS Creator edits those forms. Student, course, event, advising, and support records are stored in SQLite through a small Express API.
+A campus management demo. SurveyJS Form Library renders every business form and record list. SurveyJS Creator edits those forms. Student, course, event, advising, and support records are stored in SQLite through a small Express API.
 
 ## Appearance
 
@@ -47,7 +47,8 @@ Accommodation lists halls of residence. A student can hold one hall place. West 
 
 ## What you can do
 
-- Search students by name, date of birth, or student ID. A name can be a first name, a surname, or the full name. An empty search lists the directory. `Thompson` returns Emma and Liam. `Emma Thompson` returns Emma.
+- Search students by name or student ID, and filter by date of birth, programme, or status. A name can be a first name, a surname, or the full name. An empty search lists the directory. `Thompson` returns Emma and Liam. `Emma Thompson` returns Emma.
+- Browse courses, events, and halls in sortable grids with search and filters.
 - Register and edit students. A duplicate student ID is rejected.
 - Open a profile with contact details, course registrations, advising meetings, and support requests.
 - Register a student for a course. The API checks that the student and course exist, that a place is free, that prerequisites are met, and that the student is not already registered.

@@ -1,14 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { Modal } from '../components/common/Dialog';
 import { SurveyDialog } from '../components/forms/SurveyDialog';
+import { AdvisingList, CourseRegistrationList, HallPlaceList, SupportRequestList } from '../components/students/StudentRecords';
 import { campusRepository } from '../repositories/campusRepository';
 import { AdvisingMeeting, StudentProfile, SupportRequest } from '../types/campus';
 import { AuthUser } from '../types/auth';
 import { FormId } from '../types/forms';
 import { canAdvise, canAllocateHousing, canEditStudents, canManageCatalog, canRegisterCourses, canUpdateSupport } from '../ui/access';
 import { demoPrefill } from '../survey/demoPrefill';
-import { Breadcrumbs, Button, emptyPanelClass, PageHeading, panelClass, PanelHeading, Pill, useDocumentTitle } from '../ui/components';
+import { Breadcrumbs, Button, emptyPanelClass, PageHeading, panelClass, PanelHeading, useDocumentTitle } from '../ui/components';
 import { formatDate, fullName } from '../ui/format';
 import { studentToSurvey } from '../repositories/surveyMapping';
 
@@ -53,8 +53,6 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [dialog, setDialog] = useState<DialogState | null>(null);
-  const [statusFilter, setStatusFilter] = useState('');
-  const [typeFilter, setTypeFilter] = useState('');
   useDocumentTitle(profile ? fullName(profile.firstName, profile.lastName) : 'Student');
 
   const load = () => {
@@ -87,11 +85,6 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
   }
 
   const name = fullName(profile.firstName, profile.lastName);
-  const requests = profile.supportRequests.filter((request) => {
-    if (statusFilter && request.status !== statusFilter) return false;
-    if (typeFilter && request.requestType !== typeFilter) return false;
-    return true;
-  });
   const openBuilder = (formId: FormId, next: DialogState) => {
     setDialog(null);
     onOpenFormBuilder(formId, () => setDialog(next));
@@ -165,158 +158,28 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
 
       <section className={`${panelClass} mb-4`}>
         <PanelHeading title="Course Registrations" icon="book" />
-        <div className="px-4 py-4">
-          {profile.courses.length ? (
-            <ul className="flex flex-col gap-3">
-              {profile.courses.map((course) => (
-                <li key={course.id} className="rounded-lg border border-border px-3 py-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Link to={`/courses/${course.courseId}`} className="font-medium text-foreground hover:underline">
-                      {course.courseCode} · {course.courseName}
-                    </Link>
-                    <Pill>{course.status}</Pill>
-                  </div>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {course.semester} · {course.enrollmentType} · {formatDate(course.registrationDate)}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-muted-foreground">No course registrations yet.</p>
-          )}
-        </div>
+        <CourseRegistrationList courses={profile.courses} />
       </section>
 
       <section className={`${panelClass} mb-4`}>
         <PanelHeading title="Accommodation" icon="home" />
-        <div className="px-4 py-4">
-          {profile.accommodation.length ? (
-            <ul className="flex flex-col gap-3">
-              {profile.accommodation.map((place) => (
-                <li key={place.id} className="rounded-lg border border-border px-3 py-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Link to={`/accommodation/${place.residenceId}`} className="font-medium text-foreground hover:underline">
-                      {place.residenceName}
-                    </Link>
-                    <Pill>{place.status}</Pill>
-                  </div>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {place.category} · {place.roomType} · {place.contract}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-muted-foreground">No hall place yet.</p>
-          )}
-        </div>
+        <HallPlaceList places={profile.accommodation} />
       </section>
 
       <section className={`${panelClass} mb-4`}>
         <PanelHeading title="Academic Advising" icon="calendar" />
-        <div className="px-4 py-4">
-          {profile.advising.length ? (
-            <ul className="flex flex-col gap-3">
-              {profile.advising.map((meeting) => (
-                <li key={meeting.id} className="rounded-lg border border-border px-3 py-2">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <p className="font-medium">{meeting.topic}</p>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        {formatDate(meeting.meetingDate)} · {meeting.advisorName}
-                        {meeting.followUpDate ? ` · Follow-up ${formatDate(meeting.followUpDate)}` : ''}
-                      </p>
-                    </div>
-                    {canAdvise(user.role) && (
-                      <Button size="sm" onClick={() => setDialog({ kind: 'advising', meeting })}>
-                        Edit
-                      </Button>
-                    )}
-                  </div>
-                  <p className="mt-2 text-sm">{meeting.notes}</p>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-muted-foreground">No advising meetings yet.</p>
-          )}
-        </div>
+        <AdvisingList
+          meetings={profile.advising}
+          onEdit={canAdvise(user.role) ? (meeting) => setDialog({ kind: 'advising', meeting }) : undefined}
+        />
       </section>
 
       <section className={panelClass}>
         <PanelHeading title="Support Requests" icon="clipboard" />
-        <div className="px-4 py-4">
-          <div className="mb-4 flex flex-wrap gap-3">
-            <label className="text-sm text-muted-foreground">
-              Status
-              <select
-                className="mt-1 block h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm text-foreground"
-                value={statusFilter}
-                onChange={(event) => setStatusFilter(event.target.value)}
-              >
-                <option value="">All statuses</option>
-                {['Open', 'In Progress', 'Resolved', 'Closed'].map((status) => (
-                  <option key={status}>{status}</option>
-                ))}
-              </select>
-            </label>
-            <label className="text-sm text-muted-foreground">
-              Request type
-              <select
-                className="mt-1 block h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm text-foreground"
-                value={typeFilter}
-                onChange={(event) => setTypeFilter(event.target.value)}
-              >
-                <option value="">All types</option>
-                {['Academic Support', 'Accessibility Support', 'Financial Support', 'Personal Support', 'Technical Support'].map(
-                  (type) => (
-                    <option key={type}>{type}</option>
-                  ),
-                )}
-              </select>
-            </label>
-          </div>
-          {requests.length ? (
-            <ul className="flex flex-col gap-3">
-              {requests.map((request) => (
-                <li key={request.id} className="rounded-lg border border-border px-3 py-2">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <p className="font-medium">{request.requestType}</p>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        {formatDate(request.createdAt)} · {request.priority}
-                        {request.assignedToName ? ` · ${request.assignedToName}` : ' · Unassigned'}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Pill>{request.status}</Pill>
-                      {canUpdateSupport(user.role) && (
-                        <Button size="sm" onClick={() => setDialog({ kind: 'support-status', request })}>
-                          Update Status
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                  <p className="mt-2 text-sm">{request.description}</p>
-                  {request.supportingInformation && <p className="mt-1 text-sm text-muted-foreground">{request.supportingInformation}</p>}
-                  {request.history.length > 1 && (
-                    <ol className="mt-3 border-t border-border-subtle pt-2 text-sm text-muted-foreground">
-                      {request.history.map((event) => (
-                        <li key={event.id}>
-                          {formatDate(event.createdAt)} · {event.status}
-                          {event.assignedToName ? ` · ${event.assignedToName}` : ''}
-                        </li>
-                      ))}
-                    </ol>
-                  )}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-muted-foreground">No support requests match these filters.</p>
-          )}
-        </div>
+        <SupportRequestList
+          requests={profile.supportRequests}
+          onUpdate={canUpdateSupport(user.role) ? (request) => setDialog({ kind: 'support-status', request }) : undefined}
+        />
       </section>
 
       {dialog?.kind === 'edit' && (

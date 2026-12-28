@@ -1,6 +1,5 @@
 export type FormId =
   | 'login'
-  | 'student-search'
   | 'student-registration'
   | 'edit-student'
   | 'course-registration'

@@ -66,6 +66,12 @@ function createDemoTools() {
       if (topLayer && dock.matches(':popover-open')) dock.hidePopover();
       container.append(dock);
       if (topLayer) dock.showPopover();
+      // Keep the toast above a modal dialog that reopened after a save.
+      const toast = document.getElementById('toast');
+      if (topLayer && toast?.matches(':popover-open')) {
+        toast.hidePopover();
+        toast.showPopover();
+      }
     },
     mark(element: HTMLElement, label = 'SurveyJS renders this') {
       const parent = element.parentElement;

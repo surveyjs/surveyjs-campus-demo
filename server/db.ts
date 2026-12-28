@@ -987,35 +987,6 @@ export function createDb(dbPath: string) {
   });
   backfillForms();
 
-  const widenStudentSearch = db.transaction(() => {
-    const row = db
-      .prepare(
-        `SELECT v.id, v.version_number, v.schema_json
-         FROM form_definitions d
-         JOIN form_versions v ON v.id = d.active_version_id
-         WHERE d.id = 'student-search'`,
-      )
-      .get() as { id: string; version_number: number; schema_json: string } | undefined;
-    if (!row) return;
-    const schema = JSON.parse(row.schema_json) as {
-      pages?: { elements?: { name?: string; title?: string; placeholder?: string }[] }[];
-    };
-    const question = schema.pages?.flatMap((page) => page.elements ?? []).find((element) => element.name === 'surname');
-    if (!question || question.title !== 'Surname') return;
-    question.name = 'name';
-    question.title = 'Name';
-    question.placeholder = 'e.g. Emma Thompson';
-    const versionId = randomUUID();
-    const stamp = new Date().toISOString();
-    db.prepare(
-      `INSERT INTO form_versions (id, form_id, version_number, schema_json, created_by, created_at) VALUES (?, 'student-search', ?, ?, 'system', ?)`,
-    ).run(versionId, row.version_number + 1, JSON.stringify(schema), stamp);
-    db.prepare(
-      `UPDATE form_definitions SET active_version_id = ?, description = ?, updated_at = ? WHERE id = 'student-search'`,
-    ).run(versionId, 'Search students by name, date of birth, or student ID.', stamp);
-  });
-  widenStudentSearch();
-
   const quietLoginCopy = db.transaction(() => {
     const row = db
       .prepare(
@@ -1109,16 +1080,6 @@ export function createDb(dbPath: string) {
          WHERE d.id = ?`,
       )
       .get(formId) as { version_number: number; schema_json: string } | undefined;
-
-  const dropSearchDescription = db.transaction(() => {
-    const row = activeSchema('student-search');
-    if (!row) return;
-    const schema = JSON.parse(row.schema_json) as { description?: string };
-    if (schema.description !== 'Results update as you type. Leave every field blank to list the directory.') return;
-    delete schema.description;
-    publishActiveSchema('student-search', schema, row.version_number + 1);
-  });
-  dropSearchDescription();
 
   const studentListQuestion = {
     type: 'dropdown',

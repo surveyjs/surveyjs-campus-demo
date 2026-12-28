@@ -152,7 +152,7 @@
   }
 }
 
-/* A divided header. Search actions sit under the fields. */
+/* A divided header. */
 .native-survey .sd-container-modern__title {
   box-shadow: 0 1px 0 var(--color-border);
   @variant max-md {
@@ -172,97 +172,52 @@
   padding: var(--sjs2-layout-component-action-large-box-padding-vertical)
     var(--sjs2-layout-component-action-large-box-padding-horizontal);
 }
-#survey-search .sd-container-modern {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  @variant md {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  & > .sd-container-modern__title {
-    box-shadow: none;
-    min-width: 0;
-  }
-  & > .sv-components-row {
-    grid-column: 1 / -1;
-    border-top: 1px solid var(--color-border);
-  }
+/* Record lists sit inside cards. The top inset leaves room for the SurveyJS outline label. */
+:is(.record-matrix, .record-panels) .sd-root-modern {
+  --sjs2-layout-component-page-content-area-padding-horizontal: 16px;
+  --sjs2-layout-component-survey-box-gap-vertical: 32px;
+  --sjs2-layout-component-survey-box-padding-bottom: 16px;
+  --sjs2-layout-component-matrix-cell-padding-top: 4px;
+  --sjs2-layout-component-matrix-cell-padding-bottom: 4px;
+  --sjs2-layout-component-matrix-cell-padding-left: 8px;
+  --sjs2-layout-component-matrix-cell-padding-right: 8px;
+  --sjs2-layout-component-matrix-header-cell-padding-top: 8px;
+  --sjs2-layout-component-matrix-header-cell-padding-bottom: 8px;
+  --sjs2-layout-component-matrix-header-cell-padding-left: 8px;
+  --sjs2-layout-component-matrix-header-cell-padding-right: 8px;
+  --sjs2-layout-component-matrix-cell-left-padding-left: 12px;
+  --sjs2-layout-component-matrix-cell-right-padding-right: 12px;
+  --sjs2-layout-component-matrix-box-padding-bottom: 8px;
 }
-#survey-search .search-header-actions {
-  align-self: center;
-  justify-content: flex-start;
-  padding: 0 var(--campus-form-inset) 8px;
-  overflow: visible;
-  @variant md {
-    padding: var(--campus-form-inset);
-  }
+.record-matrix .sd-table {
+  --sjs2-layout-component-formbox-medium-padding-vertical: 2px;
+  --sjs2-layout-component-input-medium-content-padding-vertical: 4px;
+  --sd-table-cell-min-width: 6rem;
 }
-#survey-search {
-  container-type: inline-size;
-  --sjs2-layout-component-page-content-area-padding-horizontal: 0px;
-}
-#survey-search .sd-page__content {
-  padding-inline: 0;
-}
-#survey-search .sd-body {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 16px;
-  padding-inline: var(--campus-form-inset);
-  padding-top: 8px;
-  padding-bottom: 16px;
-}
-#survey-search .sd-footer {
-  justify-content: flex-start;
+.record-matrix .sd-table__cell .sd-formbox,
+.record-matrix .sd-table__cell .sd-formbox__input {
   width: 100%;
-  margin: 0;
-  padding: 0;
+  box-sizing: border-box;
 }
-#survey-search .sd-footer .sd-action-bar {
-  justify-content: flex-start;
-  gap: 8px;
-}
-#survey-search .sd-footer .campus-clear {
-  margin: 0;
+.record-matrix .sd-table__header-sort-title,
+.record-matrix .sd-table__header-sort-title .sv-string-viewer {
   flex: 0 0 auto;
-  width: auto;
+  min-width: max-content;
+  white-space: nowrap;
+  word-break: normal;
 }
-#survey-search .sd-page {
-  padding: 0;
-}
-#survey-search .sd-row.sd-page__row {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  align-items: end;
-  margin: 0;
-}
-#survey-search .sd-element-wrapper {
-  padding: 0 !important;
-  width: 100%;
-}
-#survey-search .sd-row__question {
-  width: 100% !important;
-  min-width: 0 !important;
-  max-width: none !important;
-  flex: none !important;
-  padding: 0 !important;
-}
-#survey-search .sd-row__question input {
-  width: 100%;
+/* The matrix row-title column stays in the table so data cells stay under their headers. */
+.record-matrix .sd-table__cell--row-text,
+.record-matrix .sd-table__cell--header.sd-table__cell--empty:not(.sd-table__cell--action) {
+  width: 0;
   min-width: 0;
-}
-@container (width < 32rem) {
-  #survey-search .sd-row.sd-page__row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  #survey-search .sd-footer .sd-action-bar {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  #survey-search .sd-footer .sd-action {
-    width: 100%;
-  }
+  max-width: 0;
+  padding: 0;
+  border: 0;
+  font-size: 0;
+  line-height: 0;
+  overflow: hidden;
+  white-space: nowrap;
 }
 
 /* Demo dock "SurveyJS blocks": outlines every element SurveyJS renders. */

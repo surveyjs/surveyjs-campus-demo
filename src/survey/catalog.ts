@@ -1,6 +1,5 @@
 import { FormId } from '../types/forms';
 import login from './schemas/login.json';
-import studentSearch from './schemas/student-search.json';
 import studentRegistration from './schemas/student-registration.json';
 import editStudent from './schemas/edit-student.json';
 import courseRegistration from './schemas/course-registration.json';
@@ -28,13 +27,6 @@ export const FORM_CATALOG: FormCatalogEntry[] = [
     category: 'Authentication',
     description: 'Sign-in form with the demo roster.',
     schema: login,
-  },
-  {
-    id: 'student-search',
-    name: 'Student Search',
-    category: 'Student Search',
-    description: 'Search students by name, date of birth, or student ID.',
-    schema: studentSearch,
   },
   {
     id: 'student-registration',

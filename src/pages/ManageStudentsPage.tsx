@@ -1,59 +1,29 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { ActionContainer, Model } from 'survey-core';
-import { StudentCard } from '../components/students/StudentCard';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { FilterFieldConfig, RecordBrowser, recordChoices, recordField } from '../components/RecordBrowser';
 import { campusRepository } from '../repositories/campusRepository';
-import { demoPrefill } from '../survey/demoPrefill';
-import { SurveyRenderer } from '../survey/SurveyRenderer';
 import { Student } from '../types/campus';
-import { FormId } from '../types/forms';
-import { editFormAction, emptyPanelClass, PageHeading, panelClass, useDocumentTitle, useFormSchema, cx } from '../ui/components';
-import { Icon } from '../ui/Icon';
+import { PageHeading, panelClass, useDocumentTitle } from '../ui/components';
+import { fullName } from '../ui/format';
 
-interface ManageStudentsPageProps {
-  canCustomize: boolean;
-  onOpenFormBuilder: (formId: FormId) => void;
-}
+const PAGE_SIZE = 10;
+const STATUSES = ['Enrolled', 'On Leave', 'Graduated', 'Withdrawn'];
+const SEARCH_FIELDS = ['name', 'studentNumber'];
 
-interface Query {
-  name: string;
-  dateOfBirth: string;
-  studentNumber: string;
-}
+const FILTER_FIELDS: FilterFieldConfig[] = [
+  { name: 'dateOfBirth' },
+  { name: 'programme' },
+  { name: 'department', showInQuickFilters: false },
+  { name: 'academicYear', showInQuickFilters: false },
+  { name: 'status' },
+];
 
-const EMPTY: Query = { name: '', dateOfBirth: '', studentNumber: '' };
-let lastQuery: Query = EMPTY;
-
-const queryFromSurvey = (data: Record<string, unknown>): Query => ({
-  name: String(data.name ?? data.surname ?? ''),
-  dateOfBirth: String(data.date_of_birth ?? ''),
-  studentNumber: String(data.student_number ?? ''),
-});
-
-function matches(student: Student, query: Query): boolean {
-  const name = query.name.trim().toLowerCase().replace(/\s+/g, ' ');
-  const studentNumber = query.studentNumber.trim().toLowerCase();
-  if (name) {
-    const fullName = `${student.firstName} ${student.lastName}`.toLowerCase();
-    const reversedName = `${student.lastName} ${student.firstName}`.toLowerCase();
-    if (!fullName.includes(name) && !reversedName.includes(name)) return false;
-  }
-  if (query.dateOfBirth && student.dateOfBirth !== query.dateOfBirth) return false;
-  if (studentNumber && !student.studentNumber.toLowerCase().includes(studentNumber)) return false;
-  return true;
-}
-
-export const ManageStudentsPage: React.FC<ManageStudentsPageProps> = ({ canCustomize, onOpenFormBuilder }) => {
+export const ManageStudentsPage: React.FC = () => {
   useDocumentTitle('Manage Students');
-  const schema = useFormSchema('student-search');
+  const navigate = useNavigate();
   const [students, setStudents] = useState<Student[]>([]);
-  const [query, setQueryState] = useState(lastQuery);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const searchModel = useRef<Model | null>(null);
-
-  const setQuery = (next: Query) => {
-    lastQuery = next;
-    setQueryState(next);
-  };
 
   useEffect(() => {
     const load = () =>
@@ -63,76 +33,91 @@ export const ManageStudentsPage: React.FC<ManageStudentsPageProps> = ({ canCusto
           setStudents(rows);
           setError('');
         })
-        .catch((loadError: Error) => setError(loadError.message));
+        .catch((loadError: Error) => setError(loadError.message))
+        .finally(() => setLoading(false));
     load();
     return campusRepository.subscribe(load);
   }, []);
 
-  const clearFilters = () => {
-    searchModel.current?.clear(true, false);
-    setQuery(EMPTY);
-  };
+  const panelElements = useMemo(
+    () => [
+      recordField('name', 'Name', { visible: false }),
+      recordField('firstName', 'First name'),
+      recordField('lastName', 'Last name', { startWithNewLine: false }),
+      recordField('studentNumber', 'Student ID'),
+      recordField('dateOfBirth', 'Date of birth', { inputType: 'date', startWithNewLine: false }),
+      recordField('programme', 'Programme', { choices: recordChoices(students.map((student) => student.programmeName)) }),
+      recordField('department', 'Department', {
+        choices: recordChoices(students.map((student) => student.departmentName)),
+        startWithNewLine: false,
+      }),
+      recordField('academicYear', 'Academic year', { choices: recordChoices(students.map((student) => student.academicYear)) }),
+      recordField('status', 'Enrollment status', { choices: STATUSES, startWithNewLine: false }),
+      recordField('email', 'Email'),
+      recordField('phone', 'Phone', { startWithNewLine: false }),
+    ],
+    [students],
+  );
 
-  const rows = students.filter((student) => matches(student, query));
-  const matchText = `${rows.length} ${rows.length === 1 ? 'match' : 'matches'} found`;
+  const records = useMemo(
+    () =>
+      students.map((student) => ({
+        id: student.id,
+        panel: {
+          id: student.id,
+          name: fullName(student.firstName, student.lastName),
+          firstName: student.firstName,
+          lastName: student.lastName,
+          studentNumber: student.studentNumber,
+          dateOfBirth: student.dateOfBirth,
+          programme: student.programmeName,
+          department: student.departmentName,
+          academicYear: student.academicYear,
+          status: student.status,
+          email: student.email,
+          phone: student.phone || '—',
+        },
+      })),
+    [students],
+  );
 
   return (
     <>
       <PageHeading
         title="Manage Students"
-        description="Search by name, date of birth, or student ID. A name can be a first name, a surname, or both. Leave the fields blank to list every student."
+        description="Search by name or student ID. Expand a student to see their details and open the profile."
         icon="users"
       />
       {error && <p className="mb-4 rounded-lg bg-danger/10 px-2.5 py-2 text-sm text-danger">{error}</p>}
-      <section className={cx(panelClass, 'search-panel')}>
-        <SurveyRenderer
-          id="survey-search"
-          schema={schema}
-          data={{ name: query.name, surname: query.name, date_of_birth: query.dateOfBirth, student_number: query.studentNumber }}
-          onSave={(data) => setQuery(queryFromSurvey(data))}
-          onValueChanged={(data) => setQuery(queryFromSurvey(data))}
-          prefill={demoPrefill.studentSearch}
-          actions={[{ id: 'clear-search', title: 'Clear', css: 'campus-clear', action: clearFilters }]}
-          configure={(model) => {
-            model.textUpdateMode = 'onTyping';
-            model.showCompleteButton = false;
-            const nameQuestion = model.getQuestionByName('name') ?? model.getQuestionByName('surname');
-            if (nameQuestion) {
-              nameQuestion.title = 'Name';
-              nameQuestion.placeholder = 'e.g. Emma Thompson';
-            }
-            if (!canCustomize) return;
-            const toolbar = new ActionContainer();
-            toolbar.setActionsAppearance({ mode: 'tertiary-surface', size: 'large', style: 'brand', showBorder: true });
-            toolbar.cssClasses = { ...model.navigationBar.cssClasses, root: 'sd-action-bar search-header-actions' };
-            toolbar.setItems([editFormAction('student-search', 'Customize Search Form', () => onOpenFormBuilder('student-search'))]);
-            model.addLayoutElement({
-              id: 'search-header-actions',
-              container: 'header',
-              component: 'sv-action-bar',
-              data: toolbar,
-            });
-          }}
-          onModelReady={(model) => (searchModel.current = model)}
-        />
-      </section>
-      <h3 className="mt-6 mb-4 text-sm font-medium text-muted-foreground" aria-live="polite">
-        {matchText}
-      </h3>
-      {rows.length ? (
-        <div className="flex flex-col gap-4">
-          {rows.map((student) => (
-            <StudentCard key={student.id} student={student} />
-          ))}
-        </div>
+      {loading ? (
+        <p className="text-muted-foreground">Loading students…</p>
       ) : (
-        <div className={emptyPanelClass}>
-          <span className="mx-auto mb-4 flex size-8 items-center justify-center rounded-lg bg-muted text-foreground">
-            <Icon name="users" className="size-4" />
-          </span>
-          <h3 className="text-base font-medium">No students matched your search</h3>
-          <p className="mx-auto mt-2 max-w-140 text-sm text-muted-foreground">Try a different name, date of birth, or student ID.</p>
-        </div>
+        <section className={panelClass}>
+          <RecordBrowser
+            kind="panel"
+            hostId="records-students"
+            records={records}
+            panelElements={panelElements}
+            filterFields={FILTER_FIELDS}
+            searchFields={SEARCH_FIELDS}
+            searchPlaceholder="Name or student ID"
+            templateTitle="{panel.name} · {panel.studentNumber}"
+            pageSize={PAGE_SIZE}
+            noEntriesText="No students matched your search"
+            getPanelActions={(id) => {
+              const student = students.find((item) => item.id === id);
+              if (!student) return [];
+              return [
+                {
+                  id: 'open-profile',
+                  title: 'Open Profile',
+                  ariaLabel: `Open Profile: ${fullName(student.firstName, student.lastName)}`,
+                  run: () => navigate(`/students/${student.id}`),
+                },
+              ];
+            }}
+          />
+        </section>
       )}
     </>
   );

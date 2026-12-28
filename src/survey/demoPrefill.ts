@@ -1,9 +1,5 @@
 /** Sample answers for Prefill Demo Data. Edit forms keep the open record and do not use these values. */
 export const demoPrefill = {
-  studentSearch: {
-    name: 'Emma Thompson',
-    surname: 'Emma Thompson',
-  },
   studentRegistration: {
     first_name: 'Alex',
     last_name: 'Morgan',

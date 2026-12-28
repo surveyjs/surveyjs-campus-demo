@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { SurveyDialog } from '../components/forms/SurveyDialog';
+import { FilterFieldConfig, RecordBrowser, recordChoices, recordColumn } from '../components/RecordBrowser';
 import { campusRepository } from '../repositories/campusRepository';
 import { Course } from '../types/campus';
 import { AuthUser } from '../types/auth';
@@ -19,8 +20,19 @@ interface CoursesPageProps {
 
 type DialogState = { kind: 'edit'; course?: Course } | { kind: 'register'; course: Course };
 
+const PAGE_SIZE = 10;
+const SEARCH_FIELDS = ['courseCode', 'name', 'instructor'];
+const FILTER_FIELDS: FilterFieldConfig[] = [
+  { name: 'department', showInQuickFilters: false },
+  { name: 'semester' },
+  { name: 'credits', showInQuickFilters: false },
+  { name: 'availablePlaces', showInQuickFilters: false },
+  { name: 'status' },
+];
+
 export const CoursesPage: React.FC<CoursesPageProps> = ({ user, onOpenFormBuilder, showToast, ownStudentNumber }) => {
   const { courseId } = useParams();
+  const navigate = useNavigate();
   const [courses, setCourses] = useState<Course[]>([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -46,6 +58,41 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ user, onOpenFormBuilde
     load();
     return campusRepository.subscribe(load);
   }, []);
+
+  const columns = useMemo(
+    () => [
+      recordColumn('courseCode', 'Code'),
+      recordColumn('name', 'Course'),
+      recordColumn('department', 'Department', {
+        choices: recordChoices(courses.map((item) => item.departmentName)),
+        visible: false,
+      }),
+      recordColumn('semester', 'Semester', { choices: ['Semester 1', 'Semester 2'] }),
+      recordColumn('credits', 'Credits', { inputType: 'number' }),
+      recordColumn('instructor', 'Instructor'),
+      recordColumn('availablePlaces', 'Open places', { inputType: 'number' }),
+      recordColumn('status', 'Status', { choices: ['Active', 'Inactive'] }),
+    ],
+    [courses],
+  );
+
+  const records = useMemo(
+    () =>
+      courses.map((item) => ({
+        id: item.id,
+        cells: {
+          courseCode: item.courseCode,
+          name: item.name,
+          department: item.departmentName,
+          semester: item.semester,
+          credits: item.credits,
+          instructor: item.instructor,
+          availablePlaces: item.availablePlaces,
+          status: item.status === 'active' ? 'Active' : 'Inactive',
+        },
+      })),
+    [courses],
+  );
 
   if (courseId && !loading && !course) {
     return (
@@ -111,24 +158,30 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ user, onOpenFormBuilde
           {loading ? (
             <p className="text-muted-foreground">Loading courses…</p>
           ) : (
-            <div className="grid gap-4 md:grid-cols-2">
-              {courses.map((item) => (
-                <Link key={item.id} to={`/courses/${item.id}`} className={`${panelClass} block px-4 py-4 hover:bg-muted`}>
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="text-sm font-medium text-muted-foreground">{item.courseCode}</p>
-                      <h2 className="mt-1 text-base leading-snug font-medium">{item.name}</h2>
-                    </div>
-                    <Pill tone={item.availablePlaces > 0 && item.status === 'active' ? 'brand' : 'neutral'}>
-                      {item.status === 'active' ? `${item.availablePlaces} open` : 'Inactive'}
-                    </Pill>
-                  </div>
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    {item.semester} · {item.credits} credits · {item.instructor}
-                  </p>
-                </Link>
-              ))}
-            </div>
+            <section className={panelClass}>
+              <RecordBrowser
+                kind="matrix"
+                hostId="records-courses"
+                records={records}
+                columns={columns}
+                filterFields={FILTER_FIELDS}
+                searchFields={SEARCH_FIELDS}
+                searchPlaceholder="Course code, name, or instructor"
+                pageSize={PAGE_SIZE}
+                getRowActions={(id) => {
+                  const item = courses.find((row) => row.id === id);
+                  if (!item) return [];
+                  return [
+                    {
+                      id: 'open-course',
+                      title: 'Open',
+                      ariaLabel: `Open Course: ${item.courseCode} ${item.name}`,
+                      run: () => navigate(`/courses/${item.id}`),
+                    },
+                  ];
+                }}
+              />
+            </section>
           )}
         </>
       )}

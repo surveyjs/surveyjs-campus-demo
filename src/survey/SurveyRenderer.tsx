@@ -89,7 +89,7 @@ export const SurveyRenderer: React.FC<SurveyRendererProps> = ({
             if (question.readOnly) delete next[question.name];
           });
           Object.entries(next).forEach(([name, value]) => m.setValue(name, value));
-          m.clearErrors();
+          m.pages.forEach((page) => page.clearErrors());
         },
       });
     }

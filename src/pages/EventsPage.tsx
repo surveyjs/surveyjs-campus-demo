@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { SurveyDialog } from '../components/forms/SurveyDialog';
+import { FilterFieldConfig, RecordBrowser, recordColumn } from '../components/RecordBrowser';
 import { campusRepository } from '../repositories/campusRepository';
 import { CampusEvent } from '../types/campus';
 import { AuthUser } from '../types/auth';
@@ -19,8 +20,34 @@ interface EventsPageProps {
 
 type DialogState = { kind: 'edit'; event?: CampusEvent } | { kind: 'register'; event: CampusEvent };
 
+const PAGE_SIZE = 10;
+const COLUMNS = [
+  recordColumn('name', 'Event'),
+  recordColumn('category', 'Category', { choices: ['Career & Employability', 'Student Experience', 'Academic', 'Wellbeing'] }),
+  recordColumn('eventDate', 'When', { inputType: 'datetime-local' }),
+  recordColumn('location', 'Where'),
+  recordColumn('registeredCount', 'Registered', { inputType: 'number' }),
+  recordColumn('capacity', 'Capacity', { inputType: 'number' }),
+  recordColumn('status', 'Status', { choices: ['Open', 'Full', 'Cancelled'] }),
+];
+const SEARCH_FIELDS = ['name', 'location'];
+const FILTER_FIELDS: FilterFieldConfig[] = [
+  { name: 'category' },
+  { name: 'eventDate', showInQuickFilters: false },
+  { name: 'registeredCount', showInQuickFilters: false },
+  { name: 'capacity', showInQuickFilters: false },
+  { name: 'status' },
+];
+const PARTICIPANT_COLUMNS = [
+  recordColumn('studentName', 'Student'),
+  recordColumn('studentNumber', 'Student ID'),
+  recordColumn('areaOfInterest', 'Area of interest'),
+  recordColumn('status', 'Status'),
+];
+
 export const EventsPage: React.FC<EventsPageProps> = ({ user, onOpenFormBuilder, showToast, ownStudentNumber }) => {
   const { eventId } = useParams();
+  const navigate = useNavigate();
   const [events, setEvents] = useState<CampusEvent[]>([]);
   const [detail, setDetail] = useState<CampusEvent | null>(null);
   const [error, setError] = useState('');
@@ -62,6 +89,37 @@ export const EventsPage: React.FC<EventsPageProps> = ({ user, onOpenFormBuilder,
   }, [eventId]);
 
   const event = detail;
+
+  const records = useMemo(
+    () =>
+      events.map((item) => ({
+        id: item.id,
+        cells: {
+          name: item.name,
+          category: item.category,
+          eventDate: item.eventDate,
+          location: item.location,
+          registeredCount: item.registeredCount,
+          capacity: item.capacity,
+          status: item.registrationStatus,
+        },
+      })),
+    [events],
+  );
+
+  const participantRecords = useMemo(
+    () =>
+      (event?.participants ?? []).map((person) => ({
+        id: person.id,
+        cells: {
+          studentName: person.studentName,
+          studentNumber: person.studentNumber,
+          areaOfInterest: person.areaOfInterest || 'No area recorded',
+          status: person.status,
+        },
+      })),
+    [event],
+  );
 
   const cancelEvent = (current: CampusEvent) => {
     campusRepository
@@ -134,25 +192,11 @@ export const EventsPage: React.FC<EventsPageProps> = ({ user, onOpenFormBuilder,
           </section>
           <section className={panelClass}>
             <PanelHeading title="Registered Participants" icon="users" />
-            <div className="px-4 py-4">
-              {event.participants.length ? (
-                <ul className="flex flex-col gap-3">
-                  {event.participants.map((person) => (
-                    <li key={person.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2">
-                      <div>
-                        <p className="font-medium">{person.studentName}</p>
-                        <p className="text-sm text-muted-foreground">
-                          {person.studentNumber} · {person.areaOfInterest || 'No area recorded'}
-                        </p>
-                      </div>
-                      <Pill tone="neutral">{person.status}</Pill>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-sm text-muted-foreground">No named participants yet.</p>
-              )}
-            </div>
+            {event.participants.length ? (
+              <RecordBrowser kind="matrix" hostId="records-participants" records={participantRecords} columns={PARTICIPANT_COLUMNS} />
+            ) : (
+              <p className="px-4 py-4 text-sm text-muted-foreground">No named participants yet.</p>
+            )}
           </section>
         </>
       ) : (
@@ -173,25 +217,30 @@ export const EventsPage: React.FC<EventsPageProps> = ({ user, onOpenFormBuilder,
           {loading ? (
             <p className="text-muted-foreground">Loading events…</p>
           ) : (
-            <div className="grid gap-4 md:grid-cols-2">
-              {events.map((item) => (
-                <Link key={item.id} to={`/events/${item.id}`} className={`${panelClass} block px-4 py-4 hover:bg-muted`}>
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="text-sm font-medium text-muted-foreground">{item.category}</p>
-                      <h2 className="mt-1 text-base leading-snug font-medium">{item.name}</h2>
-                    </div>
-                    <Pill>{item.registrationStatus}</Pill>
-                  </div>
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    {formatDate(item.eventDate)} · {item.location}
-                  </p>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {item.registeredCount} of {item.capacity} registered
-                  </p>
-                </Link>
-              ))}
-            </div>
+            <section className={panelClass}>
+              <RecordBrowser
+                kind="matrix"
+                hostId="records-events"
+                records={records}
+                columns={COLUMNS}
+                filterFields={FILTER_FIELDS}
+                searchFields={SEARCH_FIELDS}
+                searchPlaceholder="Event or location"
+                pageSize={PAGE_SIZE}
+                getRowActions={(id) => {
+                  const item = events.find((row) => row.id === id);
+                  if (!item) return [];
+                  return [
+                    {
+                      id: 'open-event',
+                      title: 'Open',
+                      ariaLabel: `Open Event: ${item.name}`,
+                      run: () => navigate(`/events/${item.id}`),
+                    },
+                  ];
+                }}
+              />
+            </section>
           )}
         </>
       )}

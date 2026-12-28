@@ -85,12 +85,7 @@ export default function App() {
     const home = homePath(currentUser.role);
     routes = (
       <Routes>
-        {currentUser.role !== 'student' && (
-          <Route
-            path="/manage"
-            element={<ManageStudentsPage canCustomize={currentUser.role === 'administrator'} onOpenFormBuilder={openFormBuilder} />}
-          />
-        )}
+        {currentUser.role !== 'student' && <Route path="/manage" element={<ManageStudentsPage />} />}
         {currentUser.role === 'administrator' && (
           <Route
             path="/register"

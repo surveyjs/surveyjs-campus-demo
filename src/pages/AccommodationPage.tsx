@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import { SurveyDialog } from '../components/forms/SurveyDialog';
+import { FilterFieldConfig, RecordBrowser, recordColumn } from '../components/RecordBrowser';
 import { campusRepository } from '../repositories/campusRepository';
 import { Residence } from '../types/campus';
 import { AuthUser } from '../types/auth';
@@ -18,8 +19,35 @@ interface AccommodationPageProps {
 
 type DialogState = { kind: 'edit'; residence?: Residence } | { kind: 'allocate'; residence?: Residence };
 
+const PAGE_SIZE = 10;
+const COLUMNS = [
+  recordColumn('name', 'Hall'),
+  recordColumn('category', 'Hall type', { choices: ['Catered', 'Self-catered', 'Accessible'] }),
+  recordColumn('location', 'Location'),
+  recordColumn('weeklyRate', 'Weekly rate (£)', { inputType: 'number' }),
+  recordColumn('occupied', 'Occupied', { inputType: 'number' }),
+  recordColumn('capacity', 'Capacity', { inputType: 'number' }),
+  recordColumn('status', 'Status', { choices: ['Open', 'Full', 'Closed'] }),
+];
+const SEARCH_FIELDS = ['name', 'location'];
+const FILTER_FIELDS: FilterFieldConfig[] = [
+  { name: 'category' },
+  { name: 'weeklyRate', showInQuickFilters: false },
+  { name: 'occupied', showInQuickFilters: false },
+  { name: 'capacity', showInQuickFilters: false },
+  { name: 'status' },
+];
+const RESIDENT_COLUMNS = [
+  recordColumn('studentName', 'Student'),
+  recordColumn('studentNumber', 'Student ID'),
+  recordColumn('roomType', 'Room type'),
+  recordColumn('contract', 'Contract'),
+  recordColumn('status', 'Status'),
+];
+
 export const AccommodationPage: React.FC<AccommodationPageProps> = ({ user, onOpenFormBuilder, showToast, ownStudentNumber }) => {
   const { residenceId } = useParams();
+  const navigate = useNavigate();
   const [residences, setResidences] = useState<Residence[]>([]);
   const [detail, setDetail] = useState<Residence | null>(null);
   const [error, setError] = useState('');
@@ -61,6 +89,38 @@ export const AccommodationPage: React.FC<AccommodationPageProps> = ({ user, onOp
   }, [residenceId]);
 
   const residence = detail;
+
+  const records = useMemo(
+    () =>
+      residences.map((item) => ({
+        id: item.id,
+        cells: {
+          name: item.name,
+          category: item.category,
+          location: item.location,
+          weeklyRate: item.weeklyRate,
+          occupied: item.occupied,
+          capacity: item.capacity,
+          status: item.occupancyStatus,
+        },
+      })),
+    [residences],
+  );
+
+  const residentRecords = useMemo(
+    () =>
+      (residence?.residents ?? []).map((person) => ({
+        id: person.id,
+        cells: {
+          studentName: person.studentName,
+          studentNumber: person.studentNumber,
+          roomType: person.roomType,
+          contract: person.contract,
+          status: person.status,
+        },
+      })),
+    [residence],
+  );
 
   if (residenceId && !loading && error && !residence) {
     return (
@@ -108,27 +168,28 @@ export const AccommodationPage: React.FC<AccommodationPageProps> = ({ user, onOp
           </section>
           <section className={panelClass}>
             <PanelHeading title="Named Residents" icon="users" />
-            <div className="px-4 py-4">
-              {residence.residents.length ? (
-                <ul className="flex flex-col gap-3">
-                  {residence.residents.map((person) => (
-                    <li key={person.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2">
-                      <div>
-                        <Link to={`/students/${person.studentId}`} className="font-medium text-foreground hover:underline">
-                          {person.studentName}
-                        </Link>
-                        <p className="text-sm text-muted-foreground">
-                          {person.studentNumber} · {person.roomType} · {person.contract}
-                        </p>
-                      </div>
-                      <Pill tone="neutral">{person.status}</Pill>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-sm text-muted-foreground">No named residents yet.</p>
-              )}
-            </div>
+            {residence.residents.length ? (
+              <RecordBrowser
+                kind="matrix"
+                hostId="records-residents"
+                records={residentRecords}
+                columns={RESIDENT_COLUMNS}
+                getRowActions={(id) => {
+                  const person = residence.residents.find((item) => item.id === id);
+                  if (!person || (user.role === 'student' && person.studentId !== user.studentId)) return [];
+                  return [
+                    {
+                      id: 'open-profile',
+                      title: 'Open Profile',
+                      ariaLabel: `Open Profile: ${person.studentName}`,
+                      run: () => navigate(`/students/${person.studentId}`),
+                    },
+                  ];
+                }}
+              />
+            ) : (
+              <p className="px-4 py-4 text-sm text-muted-foreground">No named residents yet.</p>
+            )}
           </section>
         </>
       ) : (
@@ -149,25 +210,30 @@ export const AccommodationPage: React.FC<AccommodationPageProps> = ({ user, onOp
           {loading ? (
             <p className="text-muted-foreground">Loading halls…</p>
           ) : (
-            <div className="grid gap-4 md:grid-cols-2">
-              {residences.map((item) => (
-                <Link key={item.id} to={`/accommodation/${item.id}`} className={`${panelClass} block px-4 py-4 hover:bg-muted`}>
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="text-sm font-medium text-muted-foreground">{item.category}</p>
-                      <h2 className="mt-1 text-base leading-snug font-medium">{item.name}</h2>
-                    </div>
-                    <Pill>{item.occupancyStatus}</Pill>
-                  </div>
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    {item.location} · £{item.weeklyRate} per week
-                  </p>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {item.occupied} of {item.capacity} places taken
-                  </p>
-                </Link>
-              ))}
-            </div>
+            <section className={panelClass}>
+              <RecordBrowser
+                kind="matrix"
+                hostId="records-halls"
+                records={records}
+                columns={COLUMNS}
+                filterFields={FILTER_FIELDS}
+                searchFields={SEARCH_FIELDS}
+                searchPlaceholder="Hall or location"
+                pageSize={PAGE_SIZE}
+                getRowActions={(id) => {
+                  const item = residences.find((row) => row.id === id);
+                  if (!item) return [];
+                  return [
+                    {
+                      id: 'open-hall',
+                      title: 'Open',
+                      ariaLabel: `Open Hall: ${item.name}`,
+                      run: () => navigate(`/accommodation/${item.id}`),
+                    },
+                  ];
+                }}
+              />
+            </section>
           )}
         </>
       )}
