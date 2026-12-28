@@ -23,6 +23,7 @@ import {
   canUpdateSupport,
 } from '../ui/access';
 import { demoPrefill } from '../survey/demoPrefill';
+import { SurveyRenderer } from '../survey/SurveyRenderer';
 import { Breadcrumbs, Button, emptyPanelClass, PageHeading, panelClass, PanelHeading, useDocumentTitle } from '../ui/components';
 import { formatDate, fullName } from '../ui/format';
 import { studentToSurvey } from '../repositories/surveyMapping';
@@ -47,17 +48,46 @@ type DialogState =
   | { kind: 'cancel-event'; event: EventRegistration }
   | { kind: 'cancel-hall'; place: HallPlace };
 
-function Facts({ items }: { items: [string, string][] }) {
-  return (
-    <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
-      {items.map(([label, value]) => (
-        <div key={label}>
-          <dt className="text-sm text-muted-foreground">{label}</dt>
-          <dd className="mt-1 wrap-anywhere">{value || '—'}</dd>
-        </div>
-      ))}
-    </dl>
-  );
+const BASIC_DETAILS = {
+  showTitle: false,
+  showNavigationButtons: false,
+  readOnly: true,
+  readOnlyMode: 'view',
+  pages: [
+    {
+      name: 'basic',
+      elements: [
+        { type: 'text', name: 'studentNumber', title: 'Student ID' },
+        { type: 'text', name: 'fullName', title: 'Full name', startWithNewLine: false },
+        { type: 'text', name: 'dateOfBirth', title: 'Date of birth' },
+        { type: 'text', name: 'programme', title: 'Programme', startWithNewLine: false },
+        { type: 'text', name: 'department', title: 'Department' },
+        { type: 'text', name: 'academicYear', title: 'Academic year', startWithNewLine: false },
+        { type: 'text', name: 'status', title: 'Enrollment status' },
+      ],
+    },
+  ],
+};
+
+const CONTACT_DETAILS = {
+  showTitle: false,
+  showNavigationButtons: false,
+  readOnly: true,
+  readOnlyMode: 'view',
+  pages: [
+    {
+      name: 'contact',
+      elements: [
+        { type: 'text', name: 'phone', title: 'Phone' },
+        { type: 'text', name: 'email', title: 'Email', startWithNewLine: false },
+        { type: 'text', name: 'address', title: 'Address' },
+      ],
+    },
+  ],
+};
+
+function displayValue(value: string): string {
+  return value || '—';
 }
 
 export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
@@ -104,6 +134,20 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
   }
 
   const name = fullName(profile.firstName, profile.lastName);
+  const basicDetails = {
+    studentNumber: displayValue(profile.studentNumber),
+    fullName: displayValue(name),
+    dateOfBirth: formatDate(profile.dateOfBirth),
+    programme: displayValue(profile.programmeName),
+    department: displayValue(profile.departmentName),
+    academicYear: displayValue(profile.academicYear),
+    status: displayValue(profile.status),
+  };
+  const contactDetails = {
+    phone: displayValue(profile.phone),
+    email: displayValue(profile.email),
+    address: displayValue(profile.address),
+  };
   const openBuilder = (formId: FormId, next: DialogState) => {
     setDialog(null);
     onOpenFormBuilder(formId, () => setDialog(next));
@@ -147,32 +191,26 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
 
       <section className={`${panelClass} mb-4`}>
         <PanelHeading title="Basic Details" icon="user" />
-        <div className="px-4 py-4">
-          <Facts
-            items={[
-              ['Student ID', profile.studentNumber],
-              ['Full name', name],
-              ['Date of birth', formatDate(profile.dateOfBirth)],
-              ['Programme', profile.programmeName],
-              ['Department', profile.departmentName],
-              ['Academic year', profile.academicYear],
-              ['Enrollment status', profile.status],
-            ]}
-          />
-        </div>
+        <SurveyRenderer
+          id="student-basic-details"
+          schema={BASIC_DETAILS}
+          data={basicDetails}
+          readOnly
+          hideTitle
+          showNavigation={false}
+        />
       </section>
 
       <section className={`${panelClass} mb-4`}>
         <PanelHeading title="Contact Details" icon="file-text" />
-        <div className="px-4 py-4">
-          <Facts
-            items={[
-              ['Phone', profile.phone],
-              ['Email', profile.email],
-              ['Address', profile.address],
-            ]}
-          />
-        </div>
+        <SurveyRenderer
+          id="student-contact-details"
+          schema={CONTACT_DETAILS}
+          data={contactDetails}
+          readOnly
+          hideTitle
+          showNavigation={false}
+        />
       </section>
 
       <section className={`${panelClass} mb-4`}>

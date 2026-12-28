@@ -263,6 +263,23 @@
 :root[data-survey-outlines="true"] :is(.record-matrix, .record-panels) .sd-root-modern {
   padding-top: 28px;
 }
+/* Read-only student details sit inside the same card as the other SurveyJS blocks. */
+#student-basic-details .sd-root-modern,
+#student-contact-details .sd-root-modern {
+  --sjs2-layout-component-page-content-area-padding-horizontal: 16px;
+  --sjs2-layout-component-survey-box-padding-bottom: 16px;
+}
+#student-basic-details .sd-body,
+#student-contact-details .sd-body {
+  padding-top: 16px;
+  padding-bottom: 16px;
+}
+:root[data-survey-outlines="true"] :is(#student-basic-details, #student-contact-details) .sd-root-modern {
+  padding-top: 28px;
+}
+:root[data-survey-outlines="true"] :is(#student-basic-details, #student-contact-details) .sd-body {
+  padding-top: 0;
+}
 /* Forms end after their buttons. */
 .native-survey .sd-body {
   padding-bottom: 0;

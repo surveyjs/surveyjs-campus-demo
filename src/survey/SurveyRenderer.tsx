@@ -29,6 +29,8 @@ export interface SurveyRendererProps {
   /** Sample answers for the Prefill Demo Data button. Read-only questions keep their current values. */
   prefill?: Record<string, unknown>;
   readOnly?: boolean;
+  /** How read-only questions are drawn. Defaults to view: values as text, without input chrome. */
+  readOnlyMode?: 'readonly' | 'view';
   hideTitle?: boolean;
   showNavigation?: boolean;
   /** Final model customization before the first render. */
@@ -46,6 +48,7 @@ export const SurveyRenderer: React.FC<SurveyRendererProps> = ({
   actions = [],
   prefill,
   readOnly = false,
+  readOnlyMode = 'view',
   hideTitle = false,
   showNavigation = true,
   configure,
@@ -65,7 +68,8 @@ export const SurveyRenderer: React.FC<SurveyRendererProps> = ({
       widthMode: 'responsive',
       showTitle: !hideTitle,
       showNavigationButtons: showNavigation,
-      mode: readOnly ? 'display' : 'edit',
+      readOnly,
+      ...(readOnly ? { readOnlyMode } : {}),
     });
     m.elementIdPrefix = id + '-';
     if (data) m.data = { ...m.data, ...structuredClone(data) };
@@ -134,12 +138,19 @@ export const SurveyRenderer: React.FC<SurveyRendererProps> = ({
     return m;
     // The model is rebuilt only for a new schema or display mode, like the designer's render().
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, schema, readOnly, hideTitle, showNavigation, prefill]);
+  }, [id, schema, readOnly, readOnlyMode, hideTitle, showNavigation, prefill]);
 
   useEffect(() => {
     onModelReady?.(model);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [model]);
+
+  const dataKey = JSON.stringify(data ?? null);
+  useEffect(() => {
+    if (data) model.data = { ...model.data, ...structuredClone(data) };
+    // dataKey tracks the answers; the object identity changes on every parent render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [model, dataKey]);
 
   useEffect(() => {
     if (hostRef.current) demoTools.mark(hostRef.current);
